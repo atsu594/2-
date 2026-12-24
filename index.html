@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>2D 柴犬サバイバー</title>
+  <title>2D 柴犬サバイバー オープンワールド版</title>
   <style>
     body { background: #111; color: #fff; text-align: center; font-family: sans-serif; margin: 0; padding: 8px; overflow: hidden; }
     canvas { background: #1e272e; border: 3px solid #576574; border-radius: 8px; display: block; margin: 4px auto; image-rendering: pixelated; }
@@ -17,18 +17,26 @@
     }
     .skill-btn:hover { background: #2e86de; border-color: #feca57; }
     .evo-btn { border-color: #ff6b6b !important; background: #4a1c1c !important; }
+    .shop-btn { border-color: #feca57 !important; }
     .controls { font-size: 12px; color: #c8d6e5; margin-bottom: 4px; }
   </style>
 </head>
 <body>
   <div class="controls">
-    移動: <strong>WASD</strong> / <strong>矢印キー</strong> ｜ 木箱を壊して<strong>[肉:回復] [磁石:全回収] [爆弾:全滅]</strong>をゲット！1分毎にボス出現！
+    移動: <strong>WASD</strong> / <strong>矢印キー</strong> ｜ 時間経過で敵が凶悪化！<strong>[SHOPテント]</strong>や<strong>[進化武器]</strong>で対抗しよう！
   </div>
   <canvas id="game" width="800" height="520"></canvas>
 
   <div id="levelUpModal" class="modal">
     <h2 style="color:#feca57; margin:0 0 10px;">★ LEVEL UP! スキルを選択 ★</h2>
     <div id="skillChoices"></div>
+  </div>
+
+  <div id="shopModal" class="modal" style="border-color:#ff6b6b;">
+    <h2 style="color:#ff6b6b; margin:0 0 6px;">★ 旅のアイテムショップ ★</h2>
+    <div style="margin-bottom:10px; font-size:15px;">所持コイン: <strong style="color:#feca57;" id="shopCoinDisplay">0</strong> G</div>
+    <div id="shopChoices"></div>
+    <button class="skill-btn" style="text-align:center; background:#576574; border:none;" onclick="closeShop()">店を出る（バトル再開）</button>
   </div>
 
   <div id="chestModal" class="modal">
@@ -41,187 +49,94 @@
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
 
-  // ★ ドット絵カラーパレット＆アニメーション付きスプライト ★
   const palette = {
-    R: "#ff4757", // 赤（スカーフ・目・肉）
-    B: "#2f3542", // 黒・濃紺（鼻・目・輪郭）
-    U: "#3742fa", // 青（磁石）
-    W: "#ffffff", // 白（柴犬のお腹・ほっぺ・骨）
-    G: "#2ed573", // 緑（ゾンビ肌）
-    D: "#1e824c", // 濃緑（ゾンビ服）
-    Y: "#ffa502", // 金・黄（宝箱・角・炎）
-    O: "#cc8e35", // 茶色（木箱・棒）
-    T: "#e67e22", // 柴犬の茶色毛並み
-    P: "#8e44ad", // 紫（魔王体）
-    M: "#6c3483"  // 濃紫（魔王の翼）
+    R: "#ff4757", B: "#2f3542", U: "#3742fa", W: "#ffffff",
+    G: "#2ed573", D: "#1e824c", Y: "#ffa502", O: "#cc8e35",
+    T: "#e67e22", P: "#8e44ad", M: "#6c3483", C: "#00d2d3"
   };
 
   const sprites = {
-    // 主人公：赤いスカーフの柴犬（コマ1＆コマ2）
     dog1: [
-      "..TT....TT..",
-      ".TTTT..TTTT.",
-      ".TTTTTTTTTT.",
-      ".TTBTTTTBTT.",
-      ".TWWBBBBWWT.",
-      "..WWBBBBWW..",
-      "..RRRRRRRR..",
-      "T..TTTTTT...",
-      "TT.TWWWWTT..",
-      "..TTTTTTTT..",
-      "..TT....TT..",
-      "..WW....WW.."
+      "..TT....TT..",".TTTT..TTTT.",".TTTTTTTTTT.",".TTBTTTTBTT.",
+      ".TWWBBBBWWT.","..WWBBBBWW..","..RRRRRRRR..","T..TTTTTT...",
+      "TT.TWWWWTT..","..TTTTTTTT..","..TT....TT..","..WW....WW.."
     ],
     dog2: [
-      "..TT....TT..",
-      ".TTTT..TTTT.",
-      ".TTTTTTTTTT.",
-      ".TTBTTTTBTT.",
-      ".TWWBBBBWWT.",
-      "..WWBBBBWW..",
-      "..RRRRRRRR..",
-      ".T.TTTTTT...",
-      "TT.TWWWWTT..",
-      "..TTTTTTTT..",
-      "....TTTT....",
-      "...WW..WW..."
+      "..TT....TT..",".TTTT..TTTT.",".TTTTTTTTTT.",".TTBTTTTBTT.",
+      ".TWWBBBBWWT.","..WWBBBBWW..","..RRRRRRRR..",".T.TTTTTT...",
+      "TT.TWWWWTT..","..TTTTTTTT..","....TTTT....","...WW..WW..."
     ],
-    // ゾンビ（コマ1＆コマ2）
     zombie1: [
-      "...GGGGGG...",
-      "..GGGGGGGG..",
-      "..GRGGGGGR..",
-      "..GGGGGGGG..",
-      "...GGBBGG...",
-      "...DDDDDD...",
-      ".GGGGDDDD...",
-      ".GGDDDDDD...",
-      "...DDDDDD...",
-      "..DD....DD..",
-      "..DD....DD.."
+      "...GGGGGG...","..GGGGGGGG..","..GRGGGGGR..","..GGGGGGGG..",
+      "...GGBBGG...","...DDDDDD...",".GGGGDDDD...",".GGDDDDDD...",
+      "...DDDDDD...","..DD....DD..","..DD....DD.."
     ],
     zombie2: [
-      "...GGGGGG...",
-      "..GGGGGGGG..",
-      "..GRGGGGGR..",
-      "..GGGGGGGG..",
-      "...GGBBGG...",
-      "...DDDDDD...",
-      "..GGGGDDD...",
-      "..GGDDDDDD..",
-      "...DDDDDD...",
-      "....DDDD....",
-      "...DD..DD..."
+      "...GGGGGG...","..GGGGGGGG..","..GRGGGGGR..","..GGGGGGGG..",
+      "...GGBBGG...","...DDDDDD...","..GGGGDDD...","..GGDDDDDD..",
+      "...DDDDDD...","....DDDD....","...DD..DD..."
     ],
-    // ガイコツ騎士（コマ1＆コマ2）
+    bat1: [
+      "M..........M","MM..PPPP..MM","MMM.PRRP.MMM","MMMMMMMMMMMM",
+      ".MM.PPPP.MM.","....PWWP....",".....PP....."
+    ],
+    bat2: [
+      "....PPPP....","....PRRP....","..MMPPPPMM..",".MMMMMMMMMM.",
+      "MM..PWWP..MM","M....PP....M","............"
+    ],
     skeleton1: [
-      "...WWWWWW...",
-      "..WWWWWWWW..",
-      "..WRWWWWWR..",
-      "..WWWWWWWW..",
-      "...WBBBBW...",
-      "....WWWW....",
-      "..WWWWWWWW..",
-      ".W..WWWW..W.",
-      "....WWWW....",
-      "...WW..WW...",
-      "..WW....WW.."
+      "...WWWWWW...","..WWWWWWWW..","..WRWWWWWR..","..WWWWWWWW..",
+      "...WBBBBW...","....WWWW....","..WWWWWWWW..",".W..WWWW..W.",
+      "....WWWW....","...WW..WW...","..WW....WW.."
     ],
     skeleton2: [
-      "...WWWWWW...",
-      "..WWWWWWWW..",
-      "..WRWWWWWR..",
-      "..WWWWWWWW..",
-      "...WBBBBW...",
-      "....WWWW....",
-      ".W.WWWWWW.W.",
-      "....WWWW....",
-      "....WWWW....",
-      "....WWWW....",
-      "...WW..WW..."
+      "...WWWWWW...","..WWWWWWWW..","..WRWWWWWR..","..WWWWWWWW..",
+      "...WBBBBW...","....WWWW....",".W.WWWWWW.W.","....WWWW....",
+      "....WWWW....","....WWWW....","...WW..WW..."
     ],
-    // 魔王ドラゴン（翼広げ＆翼閉じの2コマ）
     boss1: [
-      "M.Y..PP..Y.M",
-      "MMYYPPPPYYMM",
-      "MMMPPPPPPMMM",
-      "MMPRRPPPRRPM",
-      "M.PPPPPPPP.M",
-      "..PWPPPPWP..",
-      "..PPPPPPPP..",
-      "..PPPPPPPP..",
-      "...PP..PP...",
-      "..PP....PP.."
+      "M.Y..PP..Y.M","MMYYPPPPYYMM","MMMPPPPPPMMM","MMPRRPPPRRPM",
+      "M.PPPPPPPP.M","..PWPPPPWP..","..PPPPPPPP..","..PPPPPPPP..",
+      "...PP..PP...","..PP....PP.."
     ],
     boss2: [
-      "..Y..PP..Y..",
-      "..YYPPPPYY..",
-      "..PPPPPPPP..",
-      ".PPPRRPPPRRP",
-      "MMPPPPPPPPMM",
-      "MMPWPPPPWPMM",
-      "M.PPPPPPPP.M",
-      "..PPPPPPPP..",
-      "...PP..PP...",
-      "....PPPP...."
+      "..Y..PP..Y..","..YYPPPPYY..","..PPPPPPPP..",".PPPRRPPPRRP",
+      "MMPPPPPPPPMM","MMPWPPPPWPMM","M.PPPPPPPP.M","..PPPPPPPP..",
+      "...PP..PP...","....PPPP...."
+    ],
+    shop: [
+      ".....RR.....","....RRRR....","...RRRRRR...","..RRRRRRRR..",
+      ".RRRRRRRRRR.","RRRRRRRRRRRR","..WYYYYYYW..","..WYBBBBYW..",
+      "..WYBBBBYW..","..WWWWWWWW.."
     ],
     crate: [
-      "OOOOOOOOOOOO",
-      "OYYYYYYYYYYO",
-      "OYOOYYYYOOYO",
-      "OYOYYOOYYOYO",
-      "OYYYYOOYYYYO",
-      "OYOYYOOYYOYO",
-      "OYOOYYYYOOYO",
-      "OYYYYYYYYYYO",
-      "OOOOOOOOOOOO"
+      "OOOOOOOOOOOO","OYYYYYYYYYYO","OYOOYYYYOOYO","OYOYYOOYYOYO",
+      "OYYYYOOYYYYO","OYOYYOOYYOYO","OYOOYYYYOOYO","OYYYYYYYYYYO","OOOOOOOOOOOO"
     ],
     meat: [
-      "......RRRR..",
-      ".....RRRRRR.",
-      "....RRRRRRRR",
-      "...RRRRRRRR.",
-      "..RRRRRRRR..",
-      ".WWWRRRRR...",
-      "WWWW.RRR....",
-      "WW.........."
+      "......RRRR..",".....RRRRRR.","....RRRRRRRR","...RRRRRRRR.",
+      "..RRRRRRRR..",".WWWRRRRR...","WWWW.RRR....","WW.........."
     ],
     magnet: [
-      ".RR......UU.",
-      "RRRR....UUUU",
-      "RRRR....UUUU",
-      "RRRR....UUUU",
-      "RRRR....UUUU",
-      ".RRRR..UUUU.",
-      "..RRRRUUUU..",
-      "...RRRRUU..."
+      ".RR......UU.","RRRR....UUUU","RRRR....UUUU","RRRR....UUUU",
+      "RRRR....UUUU",".RRRR..UUUU.","..RRRRUUUU..","...RRRRUU..."
     ],
     bomb: [
-      "......YY....",
-      ".....O......",
-      "...BBBBBB...",
-      "..BBBBBBBB..",
-      ".BBBBWBBBBB.",
-      ".BBBBBBBBBB.",
-      "..BBBBBBBB..",
-      "...BBBBBB..."
+      "......YY....",".....O......","...BBBBBB...",
+      "..BBBBBBBB..",".BBBBWBBBBB.",".BBBBBBBBBB.",
+      "..BBBBBBBB..","...BBBBBB..."
     ],
     chest: [
-      "..YYYYYYYY..",
-      ".YYYYYYYYYY.",
-      "YYYYBBBBYYYY",
-      "YYYYBWWBYYYY",
-      "YYYYBBBBYYYY",
-      "OOOOOOOOOOOO",
-      "OOOOOOOOOOOO"
+      "..YYYYYYYY..",".YYYYYYYYYY.","YYYYBBBBYYYY","YYYYBWWBYYYY",
+      "YYYYBBBBYYYY","OOOOOOOOOOOO","OOOOOOOOOOOO"
     ]
   };
 
-  function drawPixelArt(grid, cx, cy, pixelSize, flipX = false) {
+  function drawPixelArt(grid, screenX, screenY, pixelSize, flipX = false) {
     const h = grid.length;
     const w = grid[0].length;
-    const startX = cx - (w * pixelSize) / 2;
-    const startY = cy - (h * pixelSize) / 2;
+    const startX = screenX - (w * pixelSize) / 2;
+    const startY = screenY - (h * pixelSize) / 2;
 
     for (let r = 0; r < h; r++) {
       for (let c = 0; c < w; c++) {
@@ -233,8 +148,14 @@
       }
     }
   }
-  let player, enemies, bullets, firePools, lightnings, gems, crates, pickups, keys = {};
-  let gameOver = false, paused = false, killCount = 0, frames = 0, spawnTimer = 0, crateTimer = 0;
+  let totalCoins = parseInt(localStorage.getItem("shibaSurvivorCoins")) || 0;
+  function addCoins(amount) {
+    totalCoins += amount;
+    localStorage.setItem("shibaSurvivorCoins", totalCoins);
+  }
+
+  let player, enemies, bullets, drills, firePools, lightnings, gems, coins, crates, pickups, shopObj, keys = {};
+  let gameOver = false, paused = false, killCount = 0, frames = 0, spawnTimer = 0, crateTimer = 0, shopTimer = 0;
   let bossActive = false, nextBossSec = 60, arenaBox = null;
 
   const skillDefs = {
@@ -242,28 +163,34 @@
     guardian:  { name: "ガーディアン (回転刃)", type: "weapon", maxLv: 5, desc: "周囲を回転する刃で敵を弾き飛ばす" },
     molotov:   { name: "火炎瓶 (炎エリア)", type: "weapon", maxLv: 5, desc: "炎の海を作り継続ダメージを与える" },
     lightning: { name: "落雷発生器 (雷撃)", type: "weapon", maxLv: 5, desc: "敵の頭上に強力な雷を落とす" },
+    drill:     { name: "ドリルショット (新武器)", type: "weapon", maxLv: 5, desc: "敵を何体でも貫通する高速ドリルを放つ" },
+    aura:      { name: "電磁バリア (新武器)", type: "weapon", maxLv: 5, desc: "周囲の敵に継続ダメージ＆減速を与える" },
     atkUp:     { name: "強力弾 (攻撃力UP)", type: "passive", maxLv: 5, desc: "全武器の攻撃力が20%上昇" },
     cdDown:    { name: "エナジーキューブ (連射UP)", type: "passive", maxLv: 5, desc: "全武器のクールダウンを15%短縮" },
     shoes:     { name: "スニーカー (移動速度UP)", type: "passive", maxLv: 5, desc: "移動スピードが上昇する" },
-    magnet:    { name: "強力磁石 (回収範囲UP)", type: "passive", maxLv: 5, desc: "経験値ジェムの吸い寄せ範囲が広がる" }
+    magnet:    { name: "強力磁石 (回収範囲UP)", type: "passive", maxLv: 5, desc: "ジェムやコインの吸い寄せ範囲が広がる" },
+    hpUp:      { name: "フィットネス本 (最大HP+30)", type: "passive", maxLv: 5, desc: "最大HPが30増え、体力も30回復する" }
   };
 
   function resetGame() {
     player = {
-      x: canvas.width / 2, y: canvas.height / 2, r: 15,
-      hp: 100, maxHp: 100, speed: 3.3, facingLeft: false, moving: false,
+      x: 0, y: 0, r: 15,
+      hp: 100, maxHp: 100, speed: 3.4, facingLeft: false, moving: false,
       lv: 1, exp: 0, nextExp: 10,
-      skills: { kunai: 1, guardian: 0, molotov: 0, lightning: 0, atkUp: 0, cdDown: 0, shoes: 0, magnet: 0 },
-      evolvedKunai: false,
-      timers: { kunai: 0, molotov: 0, lightning: 0 },
-      guardAngle: 0
+      skills: { kunai: 1, guardian: 0, molotov: 0, lightning: 0, drill: 0, aura: 0, atkUp: 0, cdDown: 0, shoes: 0, magnet: 0, hpUp: 0 },
+      evo: { kunai: false, guardian: false, molotov: false },
+      timers: { kunai: 0, molotov: 0, lightning: 0, drill: 0 },
+      guardAngle: 0,
+      shopBonusAtk: 0
     };
-    enemies = []; bullets = []; firePools = []; lightnings = [];
-    gems = []; crates = []; pickups = [];
-    killCount = 0; frames = 0; spawnTimer = 0; crateTimer = 180;
+    enemies = []; bullets = []; drills = []; firePools = []; lightnings = [];
+    gems = []; coins = []; crates = []; pickups = [];
+    shopObj = null;
+    killCount = 0; frames = 0; spawnTimer = 0; crateTimer = 120; shopTimer = 900;
     bossActive = false; nextBossSec = 60; arenaBox = null;
     gameOver = false; paused = false;
     document.getElementById("levelUpModal").style.display = "none";
+    document.getElementById("shopModal").style.display = "none";
     document.getElementById("chestModal").style.display = "none";
   }
 
@@ -273,10 +200,11 @@
   });
   document.addEventListener("keyup", e => keys[e.code] = false);
 
-  function getAtkMult() { return 1 + player.skills.atkUp * 0.2; }
+  function getAtkMult() { return 1 + player.skills.atkUp * 0.2 + player.shopBonusAtk; }
   function getCdMult() { return Math.max(0.3, 1 - player.skills.cdDown * 0.14); }
   function getMoveSpeed() { return player.speed + player.skills.shoes * 0.45; }
-  function getMagnetRange() { return 65 + player.skills.magnet * 45; }
+  function getMagnetRange() { return 70 + player.skills.magnet * 45; }
+  function getDangerLevel() { return 1 + Math.floor(frames / 600); } // 10秒ごとに危険度+1
 
   function showLevelUp() {
     paused = true;
@@ -285,9 +213,9 @@
     container.innerHTML = "";
 
     let available = [];
-    if (player.skills.kunai >= 5 && player.skills.atkUp >= 1 && !player.evolvedKunai) {
-      available.push({ key: "evo_kunai", isEvo: true });
-    }
+    if (player.skills.kunai >= 5 && player.skills.atkUp >= 1 && !player.evo.kunai) available.push({ key: "evo_kunai", isEvo: true, title: "★【進化】幽霊手裏剣 (赤星)", desc: "超高速で貫通手裏剣を乱射する！" });
+    if (player.skills.guardian >= 5 && player.skills.hpUp >= 1 && !player.evo.guardian) available.push({ key: "evo_guardian", isEvo: true, title: "★【進化】ディフェンダー (赤星)", desc: "巨大な黄金の刃が常時超高速回転！" });
+    if (player.skills.molotov >= 5 && player.skills.magnet >= 1 && !player.evo.molotov) available.push({ key: "evo_molotov", isEvo: true, title: "★【進化】インフェルノ (赤星)", desc: "広大な青白い業火の海を作り出す！" });
 
     Object.keys(skillDefs).forEach(k => {
       if (player.skills[k] < skillDefs[k].maxLv) {
@@ -306,17 +234,61 @@
       let btn = document.createElement("button");
       btn.className = "skill-btn" + (ch.isEvo ? " evo-btn" : "");
       if (ch.isEvo) {
-        btn.innerHTML = `<strong style="color:#ff6b6b;">★【進化】幽霊手裏剣 (赤星)</strong><br><span style="font-size:12px;">クナイが極限進化！超高速で貫通手裏剣を乱射する！</span>`;
-        btn.onclick = () => { player.evolvedKunai = true; modal.style.display = "none"; paused = false; };
+        btn.innerHTML = `<strong style="color:#ff6b6b;">${ch.title}</strong><br><span style="font-size:12px;">${ch.desc}</span>`;
+        btn.onclick = () => {
+          if (ch.key === "evo_kunai") player.evo.kunai = true;
+          if (ch.key === "evo_guardian") player.evo.guardian = true;
+          if (ch.key === "evo_molotov") player.evo.molotov = true;
+          modal.style.display = "none"; paused = false;
+        };
       } else {
         let def = skillDefs[ch.key];
         let nextLv = player.skills[ch.key] + 1;
         btn.innerHTML = `<strong style="color:#feca57;">${def.name} [Lv.${nextLv}]</strong><br><span style="font-size:12px; color:#dfe6e9;">${def.desc}</span>`;
-        btn.onclick = () => { player.skills[ch.key]++; modal.style.display = "none"; paused = false; };
+        btn.onclick = () => {
+          player.skills[ch.key]++;
+          if (ch.key === "hpUp") { player.maxHp += 30; player.hp += 30; }
+          modal.style.display = "none"; paused = false;
+        };
       }
       container.appendChild(btn);
     });
     modal.style.display = "block";
+  }
+
+  function openShop() {
+    paused = true;
+    shopObj = null;
+    shopTimer = 1800;
+    document.getElementById("shopCoinDisplay").textContent = totalCoins;
+    const container = document.getElementById("shopChoices");
+    container.innerHTML = "";
+
+    const items = [
+      { name: "特製ドッグフード (HP全回復)", cost: 30, action: () => { player.hp = player.maxHp; } },
+      { name: "金の首輪 (攻撃力 +15%UP)", cost: 50, action: () => { player.shopBonusAtk += 0.15; } },
+      { name: "訓練マニュアル (即座にレベルアップ！)", cost: 80, action: () => { closeShop(); showLevelUp(); return true; } }
+    ];
+
+    items.forEach(it => {
+      let btn = document.createElement("button");
+      btn.className = "skill-btn shop-btn";
+      btn.innerHTML = `<strong style="color:#feca57;">${it.name}</strong>　<span style="float:right; color:#55efc4;">${it.cost} G</span>`;
+      btn.onclick = () => {
+        if (totalCoins < it.cost) { alert("コインが足りません！"); return; }
+        addCoins(-it.cost);
+        document.getElementById("shopCoinDisplay").textContent = totalCoins;
+        let skipClose = it.action();
+        if (!skipClose) btn.disabled = true;
+      };
+      container.appendChild(btn);
+    });
+    document.getElementById("shopModal").style.display = "block";
+  }
+
+  function closeShop() {
+    document.getElementById("shopModal").style.display = "none";
+    paused = false;
   }
 
   function openBossChest() {
@@ -341,13 +313,13 @@
           if (avail.length > 0) {
             let pick = avail[Math.floor(Math.random() * avail.length)];
             player.skills[pick]++;
+            if (pick === "hpUp") { player.maxHp += 30; }
             upgraded.push(`${skillDefs[pick].name} Lv.${player.skills[pick]}`);
           }
         }
         player.hp = player.maxHp;
-        resDiv.innerHTML = upgraded.length > 0
-          ? `大当たり！一気に強化＆HP全回復！<br><span style="font-size:14px; color:#55efc4;">${upgraded.join(" / ")}</span>`
-          : "HP全回復＆ボーナススコア！";
+        addCoins(100);
+        resDiv.innerHTML = `大当たり！強化＆HP全回復＆+100G！<br><span style="font-size:13px; color:#55efc4;">${upgraded.join(" / ")}</span>`;
         closeBtn.style.display = "block";
       }
     }, 70);
@@ -360,37 +332,56 @@
 
   function spawnBoss() {
     bossActive = true;
-    arenaBox = { x: 80, y: 50, w: canvas.width - 160, h: canvas.height - 100 };
-    player.x = canvas.width / 2;
-    player.y = canvas.height / 2 + 80;
-
+    arenaBox = { x: player.x - 320, y: player.y - 210, w: 640, h: 420 };
     let stageNum = Math.floor(nextBossSec / 60);
+    let bossHp = 240 * Math.pow(stageNum, 1.35);
     enemies.push({
-      x: canvas.width / 2, y: 120,
-      r: 32, hp: 180 * stageNum, maxHp: 180 * stageNum,
-      speed: 1.7, isBoss: true, isElite: false, expVal: 30, animOffset: 0
+      x: player.x, y: player.y - 150,
+      r: 32, hp: bossHp, maxHp: bossHp,
+      speed: 1.8 + stageNum * 0.15,
+      dmg: 1.2 + stageNum * 0.3,
+      kind: "boss", isFrenzied: false,
+      expVal: 35 * stageNum, coinVal: 60 * stageNum, animOffset: 0
     });
     nextBossSec += 60;
   }
 
   function spawnEnemy() {
     if (bossActive) return;
-    let side = Math.floor(Math.random() * 4);
-    let ex, ey;
-    if (side === 0) { ex = Math.random() * canvas.width; ey = -20; }
-    else if (side === 1) { ex = canvas.width + 20; ey = Math.random() * canvas.height; }
-    else if (side === 2) { ex = Math.random() * canvas.width; ey = canvas.height + 20; }
-    else { ex = -20; ey = Math.random() * canvas.height; }
+    let angle = Math.random() * Math.PI * 2;
+    let dist = 460 + Math.random() * 80;
+    let ex = player.x + Math.cos(angle) * dist;
+    let ey = player.y + Math.sin(angle) * dist;
 
-    let min = frames / 3600;
-    let isElite = Math.random() < 0.14 + min * 0.05;
+    let sec = Math.floor(frames / 60);
+    let danger = getDangerLevel();
+    let hpScale = 1 + (danger - 1) * 0.38;
+    let spdScale = 1 + Math.min(0.85, (danger - 1) * 0.06);
+    let dmgScale = 0.45 + (danger - 1) * 0.08;
+
+    // 90秒以降から「狂暴化（赤オーラ敵）」が出現
+    let isFrenzied = (sec >= 90 && Math.random() < Math.min(0.45, (sec - 80) * 0.004));
+    if (isFrenzied) { hpScale *= 2.0; spdScale *= 1.25; dmgScale *= 1.5; }
+
+    let r = Math.random();
+    let kind = "zombie";
+    if (sec >= 60 && r < 0.22) kind = "skeleton";
+    else if (sec >= 30 && r < 0.50) kind = "bat";
+
+    let baseHp = kind === "skeleton" ? 14 : (kind === "bat" ? 2.5 : 4);
+    let baseSpd = kind === "skeleton" ? 1.35 : (kind === "bat" ? 2.45 : 1.55);
+    let radius = kind === "skeleton" ? 17 : (kind === "bat" ? 11 : 13);
+
     enemies.push({
       x: ex, y: ey,
-      r: isElite ? 17 : 13,
-      hp: isElite ? 12 + Math.floor(min * 15) : 3 + Math.floor(min * 5),
-      speed: isElite ? 1.25 : 1.55 + Math.random() * 0.6,
-      isBoss: false, isElite: isElite,
-      expVal: isElite ? 6 : 2,
+      r: radius,
+      hp: baseHp * hpScale,
+      speed: (baseSpd + Math.random() * 0.4) * spdScale,
+      dmg: dmgScale,
+      kind: kind,
+      isFrenzied: isFrenzied,
+      expVal: (kind === "skeleton" ? 6 : 2) + Math.floor(danger / 3),
+      coinVal: (kind === "skeleton" ? 10 : 2) + Math.floor(danger / 2),
       animOffset: Math.floor(Math.random() * 20)
     });
   }
@@ -409,42 +400,60 @@
         });
         if (target) {
           let baseA = Math.atan2(target.y - player.y, target.x - player.x);
-          let count = player.evolvedKunai ? 2 : (player.skills.kunai >= 4 ? 2 : 1);
+          let count = player.evo.kunai ? 2 : (player.skills.kunai >= 4 ? 2 : 1);
           for (let i = 0; i < count; i++) {
             let a = baseA + (i - (count - 1) / 2) * 0.12;
             bullets.push({
               x: player.x, y: player.y,
-              dx: Math.cos(a) * (player.evolvedKunai ? 11 : 8),
-              dy: Math.sin(a) * (player.evolvedKunai ? 11 : 8),
+              dx: Math.cos(a) * (player.evo.kunai ? 11.5 : 8),
+              dy: Math.sin(a) * (player.evo.kunai ? 11.5 : 8),
               angle: a,
-              dmg: (player.evolvedKunai ? 6 : 3 + player.skills.kunai) * atkMult,
-              pierce: player.evolvedKunai ? 3 : 1,
-              isEvo: player.evolvedKunai,
-              life: 70
+              dmg: (player.evo.kunai ? 7 : 3 + player.skills.kunai) * atkMult,
+              pierce: player.evo.kunai ? 3 : 1,
+              isEvo: player.evo.kunai,
+              life: 75
             });
           }
         }
-        let baseCd = player.evolvedKunai ? 9 : Math.max(14, 38 - player.skills.kunai * 4);
+        let baseCd = player.evo.kunai ? 8 : Math.max(14, 38 - player.skills.kunai * 4);
         player.timers.kunai = Math.floor(baseCd * cdMult);
+      }
+    }
+
+    if (player.skills.drill > 0) {
+      player.timers.drill--;
+      if (player.timers.drill <= 0) {
+        let count = Math.min(3, Math.ceil(player.skills.drill / 2));
+        for (let i = 0; i < count; i++) {
+          let a = Math.random() * Math.PI * 2;
+          drills.push({
+            x: player.x, y: player.y,
+            dx: Math.cos(a) * 6.5, dy: Math.sin(a) * 6.5,
+            dmg: (4 + player.skills.drill * 2) * atkMult,
+            life: 140
+          });
+        }
+        player.timers.drill = Math.floor(95 * cdMult);
       }
     }
 
     if (player.skills.molotov > 0) {
       player.timers.molotov--;
       if (player.timers.molotov <= 0) {
-        let count = Math.min(3, Math.ceil(player.skills.molotov / 2));
+        let count = Math.min(4, Math.ceil(player.skills.molotov / 2) + (player.evo.molotov ? 1 : 0));
         for (let i = 0; i < count; i++) {
           let a = Math.random() * Math.PI * 2;
-          let dist = 70 + Math.random() * 90;
+          let dist = 70 + Math.random() * 100;
           firePools.push({
             x: player.x + Math.cos(a) * dist,
             y: player.y + Math.sin(a) * dist,
-            r: 36 + player.skills.molotov * 5,
-            dmg: (0.25 + player.skills.molotov * 0.08) * atkMult,
-            life: 160
+            r: (player.evo.molotov ? 58 : 36 + player.skills.molotov * 5),
+            dmg: (player.evo.molotov ? 0.65 : 0.25 + player.skills.molotov * 0.08) * atkMult,
+            isEvo: player.evo.molotov,
+            life: 170
           });
         }
-        player.timers.molotov = Math.floor(130 * cdMult);
+        player.timers.molotov = Math.floor(125 * cdMult);
       }
     }
 
@@ -457,8 +466,8 @@
           if (target) {
             lightnings.push({ x: target.x, y: target.y, life: 16 });
             enemies.forEach(en => {
-              if (Math.hypot(en.x - target.x, en.y - target.y) < 48) {
-                en.hp -= (8 + player.skills.lightning * 3) * atkMult;
+              if (Math.hypot(en.x - target.x, en.y - target.y) < 50) {
+                en.hp -= (9 + player.skills.lightning * 3) * atkMult;
               }
             });
           }
@@ -467,9 +476,18 @@
       }
     }
 
-    player.guardAngle += 0.06 + player.skills.guardian * 0.01;
-  }
+    if (player.skills.aura > 0) {
+      let auraR = 55 + player.skills.aura * 14;
+      let auraDmg = (0.14 + player.skills.aura * 0.06) * atkMult;
+      enemies.forEach(en => {
+        if (Math.hypot(en.x - player.x, en.y - player.y) < auraR + en.r) {
+          en.hp -= auraDmg;
+        }
+      });
+    }
 
+    player.guardAngle += (player.evo.guardian ? 0.12 : 0.06 + player.skills.guardian * 0.01);
+  }
   function update() {
     if (!gameOver && !paused) {
       frames++;
@@ -477,6 +495,14 @@
 
       if (!bossActive && sec >= nextBossSec) {
         spawnBoss();
+      }
+
+      if (!shopObj && !bossActive) {
+        shopTimer--;
+        if (shopTimer <= 0) {
+          let a = Math.random() * Math.PI * 2;
+          shopObj = { x: player.x + Math.cos(a) * 320, y: player.y + Math.sin(a) * 320 };
+        }
       }
 
       let dx = 0, dy = 0;
@@ -496,20 +522,25 @@
       if (bossActive && arenaBox) {
         player.x = Math.max(arenaBox.x + player.r, Math.min(arenaBox.x + arenaBox.w - player.r, player.x));
         player.y = Math.max(arenaBox.y + player.r, Math.min(arenaBox.y + arenaBox.h - player.r, player.y));
-      } else {
-        player.x = Math.max(player.r, Math.min(canvas.width - player.r, player.x));
-        player.y = Math.max(player.r, Math.min(canvas.height - player.r, player.y));
+      }
+
+      if (shopObj && Math.hypot(player.x - shopObj.x, player.y - shopObj.y) < player.r + 24) {
+        openShop();
       }
 
       spawnTimer--;
       if (spawnTimer <= 0) {
-        spawnEnemy();
-        spawnTimer = Math.max(8, 42 - Math.floor(sec / 4));
+        let danger = getDangerLevel();
+        let packCount = danger >= 8 ? 2 : 1;
+        for (let p = 0; p < packCount; p++) spawnEnemy();
+        spawnTimer = Math.max(6, 38 - danger * 2);
       }
+
       crateTimer--;
-      if (crateTimer <= 0 && crates.length < 4) {
-        crates.push({ x: 60 + Math.random() * (canvas.width - 120), y: 60 + Math.random() * (canvas.height - 120), hp: 3 });
-        crateTimer = 360;
+      if (crateTimer <= 0 && crates.length < 6) {
+        let a = Math.random() * Math.PI * 2;
+        crates.push({ x: player.x + Math.cos(a) * 350, y: player.y + Math.sin(a) * 350, hp: 3 });
+        crateTimer = 300;
       }
 
       updateWeapons();
@@ -522,8 +553,7 @@
         for (let cIdx = crates.length - 1; cIdx >= 0; cIdx--) {
           let c = crates[cIdx];
           if (Math.hypot(b.x - c.x, b.y - c.y) < 22) {
-            c.hp--;
-            b.pierce--;
+            c.hp--; b.pierce--;
             if (c.hp <= 0) {
               const pTypes = ["meat", "magnet", "bomb"];
               pickups.push({ x: c.x, y: c.y, type: pTypes[Math.floor(Math.random() * pTypes.length)] });
@@ -544,22 +574,27 @@
         }
       }
 
-      for (let i = firePools.length - 1; i >= 0; i--) {
-        let fp = firePools[i];
-        fp.life--;
+      for (let i = drills.length - 1; i >= 0; i--) {
+        let dr = drills[i];
+        dr.x += dr.dx; dr.y += dr.dy; dr.life--;
         enemies.forEach(en => {
-          if (Math.hypot(fp.x - en.x, fp.y - en.y) < fp.r + en.r) en.hp -= fp.dmg;
+          if (Math.hypot(dr.x - en.x, dr.y - en.y) < en.r + 10) en.hp -= dr.dmg * 0.25;
         });
-        if (fp.life <= 0) firePools.splice(i, 1);
+        if (dr.life <= 0) drills.splice(i, 1);
       }
 
+      for (let i = firePools.length - 1; i >= 0; i--) {
+        let fp = firePools[i]; fp.life--;
+        enemies.forEach(en => { if (Math.hypot(fp.x - en.x, fp.y - en.y) < fp.r + en.r) en.hp -= fp.dmg; });
+        if (fp.life <= 0) firePools.splice(i, 1);
+      }
       for (let i = lightnings.length - 1; i >= 0; i--) {
         lightnings[i].life--;
         if (lightnings[i].life <= 0) lightnings.splice(i, 1);
       }
 
-      let gCount = player.skills.guardian;
-      let gDmg = (1.2 + gCount * 0.5) * getAtkMult();
+      let gCount = player.evo.guardian ? 6 : player.skills.guardian;
+      let gDmg = (player.evo.guardian ? 3.5 : 1.2 + gCount * 0.5) * getAtkMult();
 
       for (let j = enemies.length - 1; j >= 0; j--) {
         let en = enemies[j];
@@ -567,24 +602,27 @@
         en.x += Math.cos(a) * en.speed;
         en.y += Math.sin(a) * en.speed;
 
+        if (en.kind !== "boss" && Math.hypot(en.x - player.x, en.y - player.y) > 750) {
+          enemies.splice(j, 1); continue;
+        }
+
         for (let k = 0; k < gCount; k++) {
           let ga = player.guardAngle + (Math.PI * 2 / gCount) * k;
-          let gx = player.x + Math.cos(ga) * 64;
-          let gy = player.y + Math.sin(ga) * 64;
+          let gx = player.x + Math.cos(ga) * 66;
+          let gy = player.y + Math.sin(ga) * 66;
           if (Math.hypot(gx - en.x, gy - en.y) < en.r + 12) {
             en.hp -= gDmg;
-            if (!en.isBoss) {
-              en.x -= Math.cos(a) * 14;
-              en.y -= Math.sin(a) * 14;
-            }
+            if (en.kind !== "boss") { en.x -= Math.cos(a) * 14; en.y -= Math.sin(a) * 14; }
           }
         }
 
         if (en.hp <= 0) {
           gems.push({ x: en.x, y: en.y, val: en.expVal });
-          if (en.isBoss) {
-            bossActive = false;
-            arenaBox = null;
+          if (Math.random() < 0.45 || en.kind === "boss") {
+            coins.push({ x: en.x + 8, y: en.y + 8, val: en.coinVal });
+          }
+          if (en.kind === "boss") {
+            bossActive = false; arenaBox = null;
             pickups.push({ x: en.x, y: en.y, type: "chest" });
           }
           enemies.splice(j, 1);
@@ -593,31 +631,38 @@
         }
 
         if (Math.hypot(player.x - en.x, player.y - en.y) < player.r + en.r) {
-          player.hp -= en.isBoss ? 1.2 : 0.45;
+          player.hp -= en.dmg;
           if (player.hp <= 0) { player.hp = 0; gameOver = true; }
         }
       }
       for (let i = pickups.length - 1; i >= 0; i--) {
         let pk = pickups[i];
         if (Math.hypot(player.x - pk.x, player.y - pk.y) < player.r + 16) {
-          if (pk.type === "meat") player.hp = Math.min(player.maxHp, player.hp + 40);
-          if (pk.type === "magnet") gems.forEach(g => g.magnetized = true);
-          if (pk.type === "bomb") {
-            enemies.forEach(en => { if (!en.isBoss) en.hp = 0; });
-          }
+          if (pk.type === "meat") player.hp = Math.min(player.maxHp, player.hp + 45);
+          if (pk.type === "magnet") { gems.forEach(g => g.magnetized = true); coins.forEach(c => c.magnetized = true); }
+          if (pk.type === "bomb") enemies.forEach(en => { if (en.kind !== "boss") en.hp = 0; });
           if (pk.type === "chest") openBossChest();
           pickups.splice(i, 1);
         }
       }
 
       let magRange = getMagnetRange();
+      for (let i = coins.length - 1; i >= 0; i--) {
+        let c = coins[i];
+        let d = Math.hypot(player.x - c.x, player.y - c.y);
+        if (d < magRange || c.magnetized) {
+          let a = Math.atan2(player.y - c.y, player.x - c.x);
+          c.x += Math.cos(a) * 8; c.y += Math.sin(a) * 8;
+        }
+        if (d < player.r + 10) { addCoins(c.val); coins.splice(i, 1); }
+      }
+
       for (let i = gems.length - 1; i >= 0; i--) {
         let g = gems[i];
         let d = Math.hypot(player.x - g.x, player.y - g.y);
         if (d < magRange || g.magnetized) {
           let a = Math.atan2(player.y - g.y, player.x - g.x);
-          g.x += Math.cos(a) * 7.5;
-          g.y += Math.sin(a) * 7.5;
+          g.x += Math.cos(a) * 8; g.y += Math.sin(a) * 8;
         }
         if (d < player.r + 8) {
           player.exp += g.val;
@@ -632,101 +677,132 @@
       }
     }
 
+    const camX = player.x - canvas.width / 2;
+    const camY = player.y - canvas.height / 2;
+
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    ctx.fillStyle = "rgba(255,255,255,0.03)";
-    for (let gx = 0; gx < canvas.width; gx += 40) {
-      for (let gy = 0; gy < canvas.height; gy += 40) {
-        if ((gx + gy) % 80 === 0) ctx.fillRect(gx, gy, 40, 40);
+    const tileSize = 60;
+    const startCol = Math.floor(camX / tileSize) - 1;
+    const endCol = startCol + Math.ceil(canvas.width / tileSize) + 2;
+    const startRow = Math.floor(camY / tileSize) - 1;
+    const endRow = startRow + Math.ceil(canvas.height / tileSize) + 2;
+
+    for (let r = startRow; r <= endRow; r++) {
+      for (let c = startCol; c <= endCol; c++) {
+        ctx.fillStyle = (Math.abs(r + c) % 2 === 0) ? "#1e272e" : "#242f38";
+        ctx.fillRect(c * tileSize - camX, r * tileSize - camY, tileSize, tileSize);
       }
     }
 
     if (bossActive && arenaBox) {
-      ctx.strokeStyle = "#ff4757";
-      ctx.lineWidth = 4;
-      ctx.strokeRect(arenaBox.x, arenaBox.y, arenaBox.w, arenaBox.h);
+      ctx.strokeStyle = "#ff4757"; ctx.lineWidth = 4;
+      ctx.strokeRect(arenaBox.x - camX, arenaBox.y - camY, arenaBox.w, arenaBox.h);
+    }
+
+    if (player.skills.aura > 0) {
+      let auraR = 55 + player.skills.aura * 14;
+      ctx.fillStyle = "rgba(0, 210, 211, 0.14)";
+      ctx.beginPath(); ctx.arc(canvas.width / 2, canvas.height / 2, auraR, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(0, 210, 211, 0.4)"; ctx.lineWidth = 2; ctx.stroke();
     }
 
     firePools.forEach(fp => {
-      ctx.fillStyle = "rgba(255, 107, 107, 0.35)";
-      ctx.beginPath(); ctx.arc(fp.x, fp.y, fp.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = fp.isEvo ? "rgba(84, 160, 255, 0.42)" : "rgba(255, 107, 107, 0.38)";
+      ctx.beginPath(); ctx.arc(fp.x - camX, fp.y - camY, fp.r, 0, Math.PI * 2); ctx.fill();
     });
 
-    crates.forEach(c => {
-      drawPixelArt(sprites.crate, c.x, c.y, 2.5);
-    });
+    crates.forEach(c => drawPixelArt(sprites.crate, c.x - camX, c.y - camY, 2.5));
+    pickups.forEach(pk => drawPixelArt(sprites[pk.type], pk.x - camX, pk.y - camY, 2.8));
 
-    pickups.forEach(pk => {
-      drawPixelArt(sprites[pk.type], pk.x, pk.y, 2.8);
-    });
+    if (shopObj) {
+      let sx = shopObj.x - camX, sy = shopObj.y - camY;
+      drawPixelArt(sprites.shop, sx, sy, 3.6);
+      ctx.fillStyle = "#feca57"; ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("SHOP", sx, sy - 24);
+      ctx.textAlign = "start";
+    }
 
     gems.forEach(g => {
       ctx.fillStyle = g.val >= 6 ? "#feca57" : "#48dbfb";
-      ctx.fillRect(g.x - 4, g.y - 4, 8, 8);
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(g.x - 2, g.y - 2, 3, 3);
+      ctx.fillRect(g.x - camX - 4, g.y - camY - 4, 8, 8);
+    });
+
+    coins.forEach(c => {
+      ctx.fillStyle = "#ffeaa7";
+      ctx.beginPath(); ctx.arc(c.x - camX, c.y - camY, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#e1b12c"; ctx.lineWidth = 1.5; ctx.stroke();
     });
 
     enemies.forEach(en => {
+      let sx = en.x - camX, sy = en.y - camY;
       let flip = en.x > player.x;
-      let animStep = Math.floor((frames + en.animOffset) / 12) % 2;
+      let animStep = Math.floor((frames + en.animOffset) / 10) % 2;
 
-      if (en.isBoss) {
-        let bossSprite = animStep === 0 ? sprites.boss1 : sprites.boss2;
-        drawPixelArt(bossSprite, en.x, en.y, 5.5, flip);
-        ctx.fillStyle = "#222"; ctx.fillRect(en.x - 32, en.y - en.r - 14, 64, 7);
-        ctx.fillStyle = "#ff4757"; ctx.fillRect(en.x - 32, en.y - en.r - 14, 64 * (en.hp / en.maxHp), 7);
-      } else if (en.isElite) {
-        let skelSprite = animStep === 0 ? sprites.skeleton1 : sprites.skeleton2;
-        drawPixelArt(skelSprite, en.x, en.y, 3.2, flip);
+      if (en.isFrenzied) {
+        ctx.strokeStyle = "#ff4757";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(sx, sy, en.r + 5, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      if (en.kind === "boss") {
+        drawPixelArt(animStep === 0 ? sprites.boss1 : sprites.boss2, sx, sy, 5.5, flip);
+        ctx.fillStyle = "#222"; ctx.fillRect(sx - 32, sy - en.r - 14, 64, 7);
+        ctx.fillStyle = "#ff4757"; ctx.fillRect(sx - 32, sy - en.r - 14, 64 * (en.hp / en.maxHp), 7);
+      } else if (en.kind === "skeleton") {
+        drawPixelArt(animStep === 0 ? sprites.skeleton1 : sprites.skeleton2, sx, sy, 3.2, flip);
+      } else if (en.kind === "bat") {
+        drawPixelArt(animStep === 0 ? sprites.bat1 : sprites.bat2, sx, sy, 2.4, flip);
       } else {
-        let zomSprite = animStep === 0 ? sprites.zombie1 : sprites.zombie2;
-        drawPixelArt(zomSprite, en.x, en.y, 2.6, flip);
+        drawPixelArt(animStep === 0 ? sprites.zombie1 : sprites.zombie2, sx, sy, 2.6, flip);
       }
     });
 
     bullets.forEach(b => {
-      ctx.save();
-      ctx.translate(b.x, b.y);
+      ctx.save(); ctx.translate(b.x - camX, b.y - camY);
       ctx.rotate(b.isEvo ? frames * 0.4 : b.angle);
-      if (b.isEvo) {
-        ctx.fillStyle = "#ff4757";
-        ctx.fillRect(-8, -3, 16, 6);
-        ctx.fillRect(-3, -8, 6, 16);
-      } else {
-        ctx.fillStyle = "#dfe6e9";
-        ctx.fillRect(-7, -2, 14, 4);
-        ctx.fillStyle = "#ff4757";
-        ctx.fillRect(-9, -3, 3, 6);
-      }
+      ctx.fillStyle = b.isEvo ? "#ff4757" : "#dfe6e9";
+      ctx.fillRect(-7, -2, 14, 4);
+      if (b.isEvo) ctx.fillRect(-2, -7, 4, 14);
       ctx.restore();
     });
 
-    let gCount = player.skills.guardian;
+    drills.forEach(dr => {
+      ctx.fillStyle = "#feca57";
+      ctx.beginPath(); ctx.arc(dr.x - camX, dr.y - camY, 7, 0, Math.PI * 2); ctx.fill();
+    });
+
+    let gCount = player.evo.guardian ? 6 : player.skills.guardian;
     for (let k = 0; k < gCount; k++) {
       let ga = player.guardAngle + (Math.PI * 2 / gCount) * k;
-      let gx = player.x + Math.cos(ga) * 64;
-      let gy = player.y + Math.sin(ga) * 64;
-      ctx.save();
-      ctx.translate(gx, gy);
-      ctx.rotate(frames * 0.25);
-      ctx.fillStyle = "#70a1ff";
+      let gx = canvas.width / 2 + Math.cos(ga) * 66;
+      let gy = canvas.height / 2 + Math.sin(ga) * 66;
+      ctx.save(); ctx.translate(gx, gy); ctx.rotate(frames * 0.25);
+      ctx.fillStyle = player.evo.guardian ? "#ff4757" : "#70a1ff";
       ctx.fillRect(-10, -10, 20, 20);
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(-5, -5, 10, 10);
       ctx.restore();
     }
 
     lightnings.forEach(lt => {
       ctx.strokeStyle = "#feca57"; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(lt.x, 0); ctx.lineTo(lt.x, lt.y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(lt.x - camX, 0); ctx.lineTo(lt.x - camX, lt.y - camY); ctx.stroke();
     });
 
     let dogFrame = (player.moving && Math.floor(frames / 8) % 2 === 1) ? sprites.dog2 : sprites.dog1;
-    drawPixelArt(dogFrame, player.x, player.y, 2.8, player.facingLeft);
+    drawPixelArt(dogFrame, canvas.width / 2, canvas.height / 2, 2.8, player.facingLeft);
 
-    ctx.fillStyle = "#ee5253"; ctx.fillRect(player.x - 18, player.y + 20, 36, 5);
-    ctx.fillStyle = "#1dd1a1"; ctx.fillRect(player.x - 18, player.y + 20, 36 * (player.hp / player.maxHp), 5);
+    ctx.fillStyle = "#ee5253"; ctx.fillRect(canvas.width / 2 - 18, canvas.height / 2 + 20, 36, 5);
+    ctx.fillStyle = "#1dd1a1"; ctx.fillRect(canvas.width / 2 - 18, canvas.height / 2 + 20, 36 * (player.hp / player.maxHp), 5);
+
+    if (shopObj) {
+      let distToShop = Math.floor(Math.hypot(shopObj.x - player.x, shopObj.y - player.y) / 10);
+      let angleToShop = Math.atan2(shopObj.y - player.y, shopObj.x - player.x);
+      let navX = canvas.width / 2 + Math.cos(angleToShop) * 95;
+      let navY = canvas.height / 2 + Math.sin(angleToShop) * 95;
+      ctx.fillStyle = "#feca57"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText(`SHOP (${distToShop}m)`, navX, navY);
+      ctx.textAlign = "start";
+    }
 
     ctx.fillStyle = "#222"; ctx.fillRect(0, 0, canvas.width, 12);
     ctx.fillStyle = "#2e86de"; ctx.fillRect(0, 0, canvas.width * (player.exp / player.nextExp), 12);
@@ -735,15 +811,17 @@
     let sec = Math.floor(frames / 60);
     let minStr = String(Math.floor(sec / 60)).padStart(2, "0");
     let secStr = String(sec % 60).padStart(2, "0");
-    ctx.fillText(`LV.${player.lv}　撃破: ${killCount}　時間: ${minStr}:${secStr}`, 14, 32);
+    ctx.fillText(`LV.${player.lv}　撃破: ${killCount}　時間: ${minStr}:${secStr}　所持金: ${totalCoins} G`, 14, 32);
+
+    ctx.fillStyle = "#ff7675";
+    ctx.fillText(`危険度: DANGER LV.${getDangerLevel()}`, canvas.width - 190, 32);
 
     if (gameOver) {
-      ctx.fillStyle = "rgba(0,0,0,0.78)";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "rgba(0,0,0,0.78)"; ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.font = "bold 44px sans-serif"; ctx.fillStyle = "#ff6b6b"; ctx.textAlign = "center";
       ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2 - 20);
       ctx.font = "20px sans-serif"; ctx.fillStyle = "#feca57";
-      ctx.fillText(`生存時間 ${minStr}:${secStr} ／ 撃破数 ${killCount}体`, canvas.width / 2, canvas.height / 2 + 22);
+      ctx.fillText(`生存時間 ${minStr}:${secStr} ／ 撃破数 ${killCount}体 ／ 所持金 ${totalCoins}G`, canvas.width / 2, canvas.height / 2 + 22);
       ctx.font = "15px sans-serif"; ctx.fillStyle = "#fff";
       ctx.fillText("Spaceキー で再挑戦", canvas.width / 2, canvas.height / 2 + 60);
       ctx.textAlign = "start";
