@@ -256,40 +256,70 @@
     modal.style.display = "block";
   }
 
-  function openShop() {
+    function openShop() {
     paused = true;
+    keys = {}; // 押しっぱなしのキーをリセット
     shopObj = null;
-    shopTimer = 1800;
+    shopTimer = 1500; // 次のショップは25秒後
     document.getElementById("shopCoinDisplay").textContent = totalCoins;
     const container = document.getElementById("shopChoices");
     container.innerHTML = "";
 
-    const items = [
-      { name: "特製ドッグフード (HP全回復)", cost: 30, action: () => { player.hp = player.maxHp; } },
-      { name: "金の首輪 (攻撃力 +15%UP)", cost: 50, action: () => { player.shopBonusAtk += 0.15; } },
-      { name: "訓練マニュアル (即座にレベルアップ！)", cost: 80, action: () => { closeShop(); showLevelUp(); return true; } }
+    const allShopItems = [
+      { name: "特製ドッグフード (HP全回復)", cost: 20, action: () => { player.hp = player.maxHp; } },
+      { name: "金の首輪 (攻撃力 +20%UP)", cost: 40, action: () => { player.shopBonusAtk += 0.20; } },
+      { name: "ターボブーツ (移動速度UP)", cost: 35, action: () => { player.speed += 0.4; } },
+      { name: "経験値オーブ大 (EXP +50)", cost: 30, action: () => { player.exp += 50; } },
+      { name: "訓練マニュアル (即レベルアップ！)", cost: 60, action: () => {
+          document.getElementById("shopModal").style.display = "none";
+          showLevelUp();
+          return true;
+        }
+      }
     ];
 
-    items.forEach(it => {
+    // ランダムに3品並べる
+    let lineup = [...allShopItems].sort(() => Math.random() - 0.5).slice(0, 3);
+
+    lineup.forEach(it => {
       let btn = document.createElement("button");
+      btn.type = "button";
       btn.className = "skill-btn shop-btn";
       btn.innerHTML = `<strong style="color:#feca57;">${it.name}</strong>　<span style="float:right; color:#55efc4;">${it.cost} G</span>`;
-      btn.onclick = () => {
-        if (totalCoins < it.cost) { alert("コインが足りません！"); return; }
+
+      btn.addEventListener("click", () => {
+        if (totalCoins < it.cost) {
+          btn.innerHTML = `<strong style="color:#ff7675;">コインが足りません！ (必要: ${it.cost}G)</strong>`;
+          return;
+        }
         addCoins(-it.cost);
         document.getElementById("shopCoinDisplay").textContent = totalCoins;
-        let skipClose = it.action();
-        if (!skipClose) btn.disabled = true;
-      };
+        btn.disabled = true;
+        btn.style.opacity = "0.5";
+        btn.innerHTML = `<strong>【購入済み】 ${it.name}</strong>`;
+
+        let openedOtherModal = it.action();
+        if (!openedOtherModal && player.exp >= player.nextExp) {
+          player.exp -= player.nextExp;
+          player.lv++;
+          player.nextExp = Math.floor(player.nextExp * 1.32);
+          document.getElementById("shopModal").style.display = "none";
+          showLevelUp();
+        }
+      });
+
       container.appendChild(btn);
     });
+
     document.getElementById("shopModal").style.display = "block";
   }
 
   function closeShop() {
+    keys = {};
     document.getElementById("shopModal").style.display = "none";
     paused = false;
   }
+
 
   function openBossChest() {
     paused = true;
