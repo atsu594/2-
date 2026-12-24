@@ -2,14 +2,14 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>2D 柴犬サバイバー オープンワールド版</title>
+  <title>2D 柴犬サバイバー 全160種モンスター図鑑版</title>
   <style>
     body { background: #111; color: #fff; text-align: center; font-family: sans-serif; margin: 0; padding: 8px; overflow: hidden; }
     canvas { background: #1e272e; border: 3px solid #576574; border-radius: 8px; display: block; margin: 4px auto; image-rendering: pixelated; }
     .modal {
       display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
       background: rgba(20, 28, 36, 0.97); border: 3px solid #feca57; border-radius: 12px;
-      padding: 18px; width: 540px; z-index: 10; box-shadow: 0 0 30px rgba(0,0,0,0.9);
+      padding: 16px; width: 580px; max-height: 82vh; overflow-y: auto; z-index: 10; box-shadow: 0 0 30px rgba(0,0,0,0.9);
     }
     .skill-btn {
       display: block; width: 100%; background: #2f3542; color: #fff; border: 2px solid #54a0ff;
@@ -19,43 +19,127 @@
     .evo-btn { border-color: #ff6b6b !important; background: #4a1c1c !important; }
     .shop-btn { border-color: #feca57 !important; }
     .controls { font-size: 12px; color: #c8d6e5; margin-bottom: 4px; }
+    .top-btn { font-size: 11px; padding: 3px 8px; cursor: pointer; border-radius: 4px; border: none; font-weight: bold; margin-left: 4px; }
+    .dex-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 8px 0; }
+    .dex-tab { background: #2f3542; color: #fff; border: 1px solid #576574; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 11px; }
+    .dex-tab.active { background: #feca57; color: #111; font-weight: bold; }
+    .dex-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; text-align: left; font-size: 12px; margin: 8px 0; }
+    .dex-item { background: #2f3542; padding: 6px 10px; border-radius: 5px; border: 1px solid #576574; }
   </style>
 </head>
 <body>
   <div class="controls">
-    移動: <strong>WASD</strong> / <strong>矢印キー</strong> ｜ 時間経過で敵が凶悪化！<strong>[SHOPテント]</strong>や<strong>[進化武器]</strong>で対抗しよう！
+    移動: <strong>WASD</strong> / <strong>矢印キー</strong> ｜ <strong>LV.100毎に新ステージ(各20種)！</strong>
+    <button type="button" class="top-btn" style="background:#feca57; color:#111;" onclick="openDex(1)">図鑑 (<span id="dexCount">0</span>/160)</button>
+    <button type="button" class="top-btn" style="background:#00b894; color:#fff;" onclick="manualSaveAndAlert()">セーブ</button>
+    <button type="button" class="top-btn" style="background:#d63031; color:#fff;" onclick="hardReset()">初期化</button>
   </div>
   <canvas id="game" width="800" height="520"></canvas>
 
+  <!-- レベルアップ選択画面 -->
   <div id="levelUpModal" class="modal">
     <h2 style="color:#feca57; margin:0 0 10px;">★ LEVEL UP! スキルを選択 ★</h2>
     <div id="skillChoices"></div>
   </div>
 
+  <!-- 旅のショップ画面 -->
   <div id="shopModal" class="modal" style="border-color:#ff6b6b;">
-    <h2 style="color:#ff6b6b; margin:0 0 6px;">★ 旅のアイテムショップ ★</h2>
+    <h2 style="color:#ff6b6b; margin:0 0 6px;">★ 旅のアイテム＆防具ショップ ★</h2>
     <div style="margin-bottom:10px; font-size:15px;">所持コイン: <strong style="color:#feca57;" id="shopCoinDisplay">0</strong> G</div>
     <div id="shopChoices"></div>
-    <button class="skill-btn" style="text-align:center; background:#576574; border:none;" onclick="closeShop()">店を出る（バトル再開）</button>
+    <button type="button" class="skill-btn" style="text-align:center; background:#576574; border:none;" onclick="closeShop()">店を出る（バトル再開）</button>
   </div>
 
+  <!-- ボス宝箱ルーレット画面 -->
   <div id="chestModal" class="modal">
     <h2 style="color:#ff6b6b; margin:0 0 10px;">★ BOSS CHEST! 宝箱ゲット ★</h2>
     <div id="chestResult" style="font-size:18px; color:#feca57; margin:15px 0; font-weight:bold;">抽選中...</div>
-    <button id="chestCloseBtn" class="skill-btn" style="text-align:center; display:none;" onclick="closeChest()">受け取る！</button>
+    <button type="button" id="chestCloseBtn" class="skill-btn" style="text-align:center; display:none;" onclick="closeChest()">受け取る！</button>
+  </div>
+
+  <!-- モンスター図鑑画面 -->
+  <div id="dexModal" class="modal" style="border-color:#54a0ff;">
+    <h2 style="color:#54a0ff; margin:0 0 4px;">★ 全160種 モンスター図鑑 ★</h2>
+    <div style="font-size:12px; color:#c8d6e5;">発見済み: <strong id="dexModalCount" style="color:#feca57;">0</strong> / 160 種類</div>
+    <div id="dexTabs" class="dex-tabs"></div>
+    <div id="dexList" class="dex-grid"></div>
+    <button type="button" class="skill-btn" style="text-align:center; background:#576574; border:none;" onclick="closeDex()">閉じる</button>
   </div>
 
 <script>
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
 
-  const palette = {
+  const fixedPalette = {
     R: "#ff4757", B: "#2f3542", U: "#3742fa", W: "#ffffff",
-    G: "#2ed573", D: "#1e824c", Y: "#ffa502", O: "#cc8e35",
-    T: "#e67e22", P: "#8e44ad", M: "#6c3483", C: "#00d2d3"
+    Y: "#ffa502", O: "#cc8e35", T: "#e67e22", P: "#8e44ad", M: "#6c3483"
   };
 
-  const sprites = {
+  // 10種類の基本ドット絵シルエット
+  const baseShapes = {
+    slime:    ["....XXXX....","..XXXXXXXX..",".XXXXXXXXXX.","XXXWXXXXWXXX","XXXBXXXXBXXX","XXXXXXXXXXXX",".ZZZZZZZZZZ.","XXXXXXXXXXXX"],
+    flyer:    ["Z..........Z","ZZ..XXXX..ZZ","ZZZ.XWWX.ZZZ","ZZZZZZZZZZZZ",".ZZ.XXXX.ZZ.","....XBBX....",".....XX....."],
+    humanoid: ["...XXXXXX...","..XXXXXXXX..","..XWXXXXWX..","..XXXXXXXX..","...XBBBBX...","...ZZZZZZ...",".XXZZZZZZXX.","...ZZZZZZ...","..ZZ....ZZ..","..ZZ....ZZ.."],
+    beast:    ["X..........X","XX..XXXXXX..",".XXXXXXXXXX.",".XXWXXXXWXX.",".XXXXXXXXXX.","..ZZZZZZZZ..",".XXXXXXXXXX.",".XX..XX..XX."],
+    golem:    ["..XXXXXXXX..",".XXXXXXXXXX.","XXWXXXXXXWXX","XXXXXXXXXXXX","ZZZZZZZZZZZZ","ZZZZZZZZZZZZ",".ZZZZZZZZZZ.",".ZZZ....ZZZ."],
+    ghost:    ["...XXXXXX...","..XXXXXXXX..",".XXWXXXXWXX.",".XXXXXXXXXX.",".XXBBBBBBXX.",".ZZZZZZZZZZ.",".ZZ.ZZZZ.ZZ.",".Z...ZZ...Z."],
+    insect:   ["..X......X..","...XXXXXX...",".XXXXXXXXXX.","XXWXXXXXXWXX","ZZZZZZZZZZZZ",".X.ZZZZZZ.X.","X..ZZZZZZ..X","...XX..XX..."],
+    knight:   ["...ZZZZZZ...","..XXXXXXXX..","..XWXXXXWX..","..XXXXXXXX..",".XXXXXXXXXX.",".XXZZZZZZXX.",".XXXXXXXXXX.","..XX....XX.."],
+    mech:     ["....ZZZZ....","..XXXXXXXX..",".XXRXXXXRXX.",".XXXXXXXXXX.","ZZZZZZZZZZZZ","Z.XXXXXXXX.Z","..XXXXXXXX..",".ZZZ....ZZZ."],
+    dragon:   ["Z...XXXX...Z","ZZ.XXXXXX.ZZ",".XXXXXXXXXX.","XXXWXXXXWXXX","XXXXXXXXXXXX","ZZZZZZZZZZZZ",".XXXXXXXXXX.",".XXX....XXX."]
+  };
+
+  // ★ 全8ステージ × 各20種 ＝ 合計160種類のモンスター自動生成データ ★
+  const stageMonsterNames = {
+    1: ["グリーンスライム","森のコウモリ","腐敗ゾンビ","野良オオカミ","森のゴブリン","大ナメクジ","人食い花","キラービー","オーク戦士","トレント","毒ガエル","大ネズミ","狂暴イノシシ","ハーピー","リザードマン","森の精霊","大クモ","ゴブリンキング","森の巨人","ボーンナイト"],
+    2: ["サンドスライム","砂漠のサソリ","ミイラ男","デザートホーク","アヌビス兵","大ムカデ","サンドワーム","砂塵の精霊","スカラベ","コブラ","砂漠の盗賊","岩トカゲ","呪いの壺","スフィンクス幼体","太陽の鳥","砂嵐ゴースト","砂漠の魔導士","古代の守護兵","ストーンゴーレム","ファラオの亡霊"],
+    3: ["アイススライム","吹雪の精霊","フロストウルフ","氷のコウモリ","スノーゴブリン","氷河のペンギン","雪原のトナカイ","アイスピクシー","白クマ","氷の亡霊","クリスタル虫","フロストトロール","氷柱の魔人","雪女","ブリザードホーク","氷の巨人","アブソリュートゼロ","氷結の騎士","白銀のワイバーン","イエティ"],
+    4: ["マグマスライム","ファイアバット","ヘルハウンド","フレイムゴースト","溶岩トカゲ","火の玉精霊","サラマンダー","溶岩カニ","炎のインプ","マグマワーム","灼熱のサソリ","黒曜石の兵士","ファイアオーク","爆弾ボム兵","紅蓮の騎士","フェニックス幼体","溶岩の魔導士","イフリート","ヘルドラゴン","溶岩ゴーレム"],
+    5: ["ポイズンクラゲ","キラークラブ","半魚人ソルジャー","ディープシーワーム","大ウツボ","シーゴブリン","深海アンコウ","呪いの海賊","水棲スライム","ヒトデ怪人","シーサーペント","深海の亡霊","トリトン戦士","大ダコ","セイレーン","水竜の子供","深淵の騎士","ポセイドン兵","クラーケン","リヴァイアサン"],
+    6: ["リトルインプ","シャドウウルフ","ガーゴイル","デスナイト","サキュバス","ダークスライム","地獄の番犬","ブラッドバット","悪魔の使い","ダークエルフ","カオスゴースト","魔界の蜘蛛","デュラハン","魔界の騎士","ヘルマスター","ベヒモス","魔王の影","アークデーモン","カオスドラゴン","サタンロード"],
+    7: ["偵察ドローン","スパイダーメカ","サイバーハウンド","警備アンドロイド","レーザー砲台","ミニタレット","ホバーボット","メカスライム","アサシンロボ","プラズマ球体","サイボーグ兵","ステルス機","重装歩兵ロボ","バリアドローン","ガトリングメカ","タイタンロボ","サイバーナイト","電磁ゴーレム","破壊兵器オメガ","重装甲バトルメック"],
+    8: ["スペースエイリアン","スターゴースト","メカヴァルキリー","コズミックゴーレム","銀河破壊ドラゴン","UFOスカウト","星屑スライム","異次元ワーム","ブラックホール体","コスモナイト","アストラル獣","銀河の監視者","ネビュラ精霊","星間ハンター","重力魔人","オリオンの戦士","スーパーノヴァ","虚空の魔王","神話の使徒","混沌の創造神"]
+  };
+
+  const shapeOrder = ["slime","flyer","humanoid","beast","insect","golem","ghost","knight","mech","dragon"];
+  const stageColorThemes = {
+    1: [["#2ed573","#1e824c"],["#7bed9f","#2f3542"],["#a4b0be","#57606f"],["#badc58","#6ab04c"]],
+    2: [["#f6e58d","#f0932b"],["#e67e22","#d35400"],["#ffbe76","#eb4d4b"],["#ccae62","#84817a"]],
+    3: [["#7ed6df","#22a6b3"],["#dff9fb","#686de0"],["#48dbfb","#0abde3"],["#c7ecee","#30336b"]],
+    4: [["#ff6b6b","#ee5253"],["#ff9f43","#ee5253"],["#feca57","#ff6b6b"],["#b33939","#ff793f"]],
+    5: [["#a29bfe","#6c5ce7"],["#00cec9","#0984e3"],["#55efc4","#00b894"],["#74b9ff","#0984e3"]],
+    6: [["#fd79a8","#e84393"],["#636e72","#2d3436"],["#d63031","#2d3436"],["#a55eea","#4b6584"]],
+    7: [["#00d2d3","#576574"],["#feca57","#222f3e"],["#54a0ff","#2e86de"],["#c8d6e5","#ee5253"]],
+    8: [["#1dd1a1","#10ac84"],["#ff9ff3","#f368e0"],["#ffeaa7","#fdcb6e"],["#ff4757","#feca57"]]
+  };
+
+  const monsterCatalog =;
+  let globalId = 0;
+  for (let st = 1; st <= 8; st++) {
+    const names = stageMonsterNames[st];
+    const colors = stageColorThemes[st];
+    const stageScale = Math.pow(2.1, st - 1);
+    for (let i = 0; i < 20; i++) {
+      let shape = shapeOrder[i % shapeOrder.length];
+      let cPair = colors[i % colors.length];
+      let isHeavy = (i >= 15 || shape === "golem" || shape === "dragon");
+      let isFast = (shape === "flyer" || shape === "beast");
+      monsterCatalog.push({
+        id: globalId++,
+        stage: st,
+        name: names[i],
+        shape: shape,
+        c1: cPair[0],
+        c2: cPair[1],
+        r: isHeavy ? 18 : (isFast ? 12 : 14),
+        hp: Math.round((isHeavy ? 14 : 5) * stageScale * (1 + i * 0.08)),
+        spd: Number(((isFast ? 2.2 : (isHeavy ? 1.35 : 1.65)) + (st - 1) * 0.12).toFixed(2)),
+        dmg: Number(((isHeavy ? 0.8 : 0.45) * (1 + (st - 1) * 0.65)).toFixed(2))
+      });
+    }
+  }
+
+  const staticSprites = {
     dog1: [
       "..TT....TT..",".TTTT..TTTT.",".TTTTTTTTTT.",".TTBTTTTBTT.",
       ".TWWBBBBWWT.","..WWBBBBWW..","..RRRRRRRR..","T..TTTTTT...",
@@ -65,34 +149,6 @@
       "..TT....TT..",".TTTT..TTTT.",".TTTTTTTTTT.",".TTBTTTTBTT.",
       ".TWWBBBBWWT.","..WWBBBBWW..","..RRRRRRRR..",".T.TTTTTT...",
       "TT.TWWWWTT..","..TTTTTTTT..","....TTTT....","...WW..WW..."
-    ],
-    zombie1: [
-      "...GGGGGG...","..GGGGGGGG..","..GRGGGGGR..","..GGGGGGGG..",
-      "...GGBBGG...","...DDDDDD...",".GGGGDDDD...",".GGDDDDDD...",
-      "...DDDDDD...","..DD....DD..","..DD....DD.."
-    ],
-    zombie2: [
-      "...GGGGGG...","..GGGGGGGG..","..GRGGGGGR..","..GGGGGGGG..",
-      "...GGBBGG...","...DDDDDD...","..GGGGDDD...","..GGDDDDDD..",
-      "...DDDDDD...","....DDDD....","...DD..DD..."
-    ],
-    bat1: [
-      "M..........M","MM..PPPP..MM","MMM.PRRP.MMM","MMMMMMMMMMMM",
-      ".MM.PPPP.MM.","....PWWP....",".....PP....."
-    ],
-    bat2: [
-      "....PPPP....","....PRRP....","..MMPPPPMM..",".MMMMMMMMMM.",
-      "MM..PWWP..MM","M....PP....M","............"
-    ],
-    skeleton1: [
-      "...WWWWWW...","..WWWWWWWW..","..WRWWWWWR..","..WWWWWWWW..",
-      "...WBBBBW...","....WWWW....","..WWWWWWWW..",".W..WWWW..W.",
-      "....WWWW....","...WW..WW...","..WW....WW.."
-    ],
-    skeleton2: [
-      "...WWWWWW...","..WWWWWWWW..","..WRWWWWWR..","..WWWWWWWW..",
-      "...WBBBBW...","....WWWW....",".W.WWWWWW.W.","....WWWW....",
-      "....WWWW....","....WWWW....","...WW..WW..."
     ],
     boss1: [
       "M.Y..PP..Y.M","MMYYPPPPYYMM","MMMPPPPPPMMM","MMPRRPPPRRPM",
@@ -132,7 +188,28 @@
     ]
   };
 
-  function drawPixelArt(grid, screenX, screenY, pixelSize, flipX = false) {
+  function drawMonsterSprite(mDef, screenX, screenY, animStep, flipX) {
+    const grid = baseShapes[mDef.shape];
+    const pixelSize = mDef.r >= 18 ? 3.1 : (mDef.r >= 14 ? 2.6 : 2.3);
+    const h = grid.length;
+    const w = grid[0].length;
+    const bobY = animStep === 1 ? -2 : 0;
+    const startX = screenX - (w * pixelSize) / 2;
+    const startY = screenY - (h * pixelSize) / 2 + bobY;
+
+    for (let r = 0; r < h; r++) {
+      for (let c = 0; c < w; c++) {
+        let ch = grid[r][flipX ? (w - 1 - c) : c];
+        if (ch === ".") continue;
+        if (ch === "X") ctx.fillStyle = mDef.c1;
+        else if (ch === "Z") ctx.fillStyle = mDef.c2;
+        else ctx.fillStyle = fixedPalette[ch] || "#fff";
+        ctx.fillRect(Math.floor(startX + c * pixelSize), Math.floor(startY + r * pixelSize), pixelSize, pixelSize);
+      }
+    }
+  }
+
+  function drawStaticPixelArt(grid, screenX, screenY, pixelSize, flipX = false) {
     const h = grid.length;
     const w = grid[0].length;
     const startX = screenX - (w * pixelSize) / 2;
@@ -141,30 +218,30 @@
     for (let r = 0; r < h; r++) {
       for (let c = 0; c < w; c++) {
         let ch = grid[r][flipX ? (w - 1 - c) : c];
-        if (ch !== "." && palette[ch]) {
-          ctx.fillStyle = palette[ch];
+        if (ch !== "." && fixedPalette[ch]) {
+          ctx.fillStyle = fixedPalette[ch];
           ctx.fillRect(Math.floor(startX + c * pixelSize), Math.floor(startY + r * pixelSize), pixelSize, pixelSize);
         }
       }
     }
   }
-  let totalCoins = parseInt(localStorage.getItem("shibaSurvivorCoins")) || 0;
-  function addCoins(amount) {
-    totalCoins += amount;
-    localStorage.setItem("shibaSurvivorCoins", totalCoins);
-  }
 
+  const SAVE_KEY = "shibaSurvivorSave160";
+
+  let totalCoins = 0;
+  let discoveredIds = [];
   let player, enemies, bullets, drills, firePools, lightnings, gems, coins, crates, pickups, shopObj, keys = {};
   let gameOver = false, paused = false, killCount = 0, frames = 0, spawnTimer = 0, crateTimer = 0, shopTimer = 0;
-  let bossActive = false, nextBossSec = 60, arenaBox = null;
+  let bossActive = false, nextBossSec = 60, arenaBox = null, lastStageNum = 1, stageBannerTimer = 0;
 
   const skillDefs = {
     kunai:     { name: "クナイ (自動追尾)", type: "weapon", maxLv: 5, desc: "近くの敵にクナイを連射する" },
     guardian:  { name: "ガーディアン (回転刃)", type: "weapon", maxLv: 5, desc: "周囲を回転する刃で敵を弾き飛ばす" },
     molotov:   { name: "火炎瓶 (炎エリア)", type: "weapon", maxLv: 5, desc: "炎の海を作り継続ダメージを与える" },
     lightning: { name: "落雷発生器 (雷撃)", type: "weapon", maxLv: 5, desc: "敵の頭上に強力な雷を落とす" },
-    drill:     { name: "ドリルショット (新武器)", type: "weapon", maxLv: 5, desc: "敵を何体でも貫通する高速ドリルを放つ" },
-    aura:      { name: "電磁バリア (新武器)", type: "weapon", maxLv: 5, desc: "周囲の敵に継続ダメージ＆減速を与える" },
+    drill:     { name: "ドリルショット (貫通武器)", type: "weapon", maxLv: 5, desc: "敵を何体でも貫通する高速ドリルを放つ" },
+    aura:      { name: "電磁バリア (周囲攻撃)", type: "weapon", maxLv: 5, desc: "周囲の敵に継続ダメージを与える" },
+    armor:     { name: "【防具】鉄のアーマー (防御UP)", type: "passive", maxLv: 5, desc: "被ダメージを10%ずつ軽減する（最大50%＋ショップ強化）" },
     atkUp:     { name: "強力弾 (攻撃力UP)", type: "passive", maxLv: 5, desc: "全武器の攻撃力が20%上昇" },
     cdDown:    { name: "エナジーキューブ (連射UP)", type: "passive", maxLv: 5, desc: "全武器のクールダウンを15%短縮" },
     shoes:     { name: "スニーカー (移動速度UP)", type: "passive", maxLv: 5, desc: "移動スピードが上昇する" },
@@ -172,42 +249,156 @@
     hpUp:      { name: "フィットネス本 (最大HP+30)", type: "passive", maxLv: 5, desc: "最大HPが30増え、体力も30回復する" }
   };
 
-  function resetGame() {
+  function getCurrentStage() {
+    return 1 + Math.floor((player.lv - 1) / 100);
+  }
+
+  function saveProgress() {
+    if (!player) return;
+    document.getElementById("dexCount").textContent = discoveredIds.length;
+    const data = {
+      totalCoins: totalCoins,
+      discoveredIds: discoveredIds,
+      killCount: killCount,
+      frames: frames,
+      nextBossSec: nextBossSec,
+      player: {
+        hp: Math.max(20, player.hp),
+        maxHp: player.maxHp,
+        speed: player.speed,
+        lv: player.lv,
+        exp: player.exp,
+        nextExp: player.nextExp,
+        skills: player.skills,
+        evo: player.evo,
+        shopBonusAtk: player.shopBonusAtk,
+        shopBonusDef: player.shopBonusDef
+      }
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  }
+
+  function manualSaveAndAlert() {
+    saveProgress();
+    alert(`セーブ完了！\nLV.${player.lv} / STAGE ${getCurrentStage()} / 図鑑 ${discoveredIds.length}/160種 / 所持金 ${totalCoins}G`);
+  }
+
+  function hardReset() {
+    if (confirm("セーブデータと図鑑をすべて消去して、LV.1からやり直しますか？")) {
+      localStorage.removeItem(SAVE_KEY);
+      location.reload();
+    }
+  }
+
+  function addCoins(amount) {
+    totalCoins += amount;
+    saveProgress();
+  }
+
+  // ★ ステージ別タブ切り替え付き図鑑（全160種対応） ★
+  function openDex(stageTab = 1) {
+    paused = true;
+    keys = {};
+    document.getElementById("dexModalCount").textContent = discoveredIds.length;
+
+    const tabsDiv = document.getElementById("dexTabs");
+    tabsDiv.innerHTML = "";
+    for (let s = 1; s <= 8; s++) {
+      let tBtn = document.createElement("button");
+      tBtn.type = "button";
+      tBtn.className = "dex-tab" + (s === stageTab ? " active" : "");
+      tBtn.textContent = `ST.${s}`;
+      tBtn.onclick = () => openDex(s);
+      tabsDiv.appendChild(tBtn);
+    }
+
+    const list = document.getElementById("dexList");
+    list.innerHTML = "";
+    monsterCatalog.filter(m => m.stage === stageTab).forEach(m => {
+      let known = discoveredIds.includes(m.id);
+      let div = document.createElement("div");
+      div.className = "dex-item";
+      div.innerHTML = known
+        ? `<strong style="color:#feca57;">No.${String(m.id + 1).padStart(3, "0")} ${m.name}</strong><br><span style="color:#b2bec3;">HP:${m.hp} / 速度:${m.spd}</span>`
+        : `<span style="color:#636e72;">No.${String(m.id + 1).padStart(3, "0")} ？？？？？？</span>`;
+      list.appendChild(div);
+    });
+    document.getElementById("dexModal").style.display = "block";
+  }
+
+  function closeDex() {
+    keys = {};
+    document.getElementById("dexModal").style.display = "none";
+    paused = false;
+  }
+
+  function initGame(loadFromSave = true) {
+    const saved = loadFromSave ? JSON.parse(localStorage.getItem(SAVE_KEY)) : null;
+
     player = {
       x: 0, y: 0, r: 15,
       hp: 100, maxHp: 100, speed: 3.4, facingLeft: false, moving: false,
       lv: 1, exp: 0, nextExp: 10,
-      skills: { kunai: 1, guardian: 0, molotov: 0, lightning: 0, drill: 0, aura: 0, atkUp: 0, cdDown: 0, shoes: 0, magnet: 0, hpUp: 0 },
+      skills: { kunai: 1, guardian: 0, molotov: 0, lightning: 0, drill: 0, aura: 0, armor: 0, atkUp: 0, cdDown: 0, shoes: 0, magnet: 0, hpUp: 0 },
       evo: { kunai: false, guardian: false, molotov: false },
       timers: { kunai: 0, molotov: 0, lightning: 0, drill: 0 },
       guardAngle: 0,
-      shopBonusAtk: 0
+      shopBonusAtk: 0,
+      shopBonusDef: 0
     };
+
+    if (saved && saved.player) {
+      totalCoins = saved.totalCoins || 0;
+      discoveredIds = saved.discoveredIds || [];
+      killCount = saved.killCount || 0;
+      frames = saved.frames || 0;
+      nextBossSec = saved.nextBossSec || (Math.floor(frames / 60) + 60);
+      Object.assign(player, saved.player);
+      player.x = 0;
+      player.y = 0;
+      player.hp = player.maxHp;
+    } else {
+      totalCoins = 0;
+      discoveredIds = [];
+      killCount = 0;
+      frames = 0;
+      nextBossSec = 60;
+    }
+
     enemies = []; bullets = []; drills = []; firePools = []; lightnings = [];
     gems = []; coins = []; crates = []; pickups = [];
     shopObj = null;
-    killCount = 0; frames = 0; spawnTimer = 0; crateTimer = 120; shopTimer = 900;
-    bossActive = false; nextBossSec = 60; arenaBox = null;
+    spawnTimer = 0; crateTimer = 120; shopTimer = 900;
+    bossActive = false; arenaBox = null;
+    lastStageNum = getCurrentStage();
+    stageBannerTimer = 150;
     gameOver = false; paused = false;
     document.getElementById("levelUpModal").style.display = "none";
     document.getElementById("shopModal").style.display = "none";
     document.getElementById("chestModal").style.display = "none";
+    document.getElementById("dexModal").style.display = "none";
+    saveProgress();
   }
 
   document.addEventListener("keydown", e => {
     keys[e.code] = true;
-    if (gameOver && e.code === "Space") resetGame();
+    if (gameOver) {
+      if (e.code === "Space") initGame(true);
+      if (e.code === "KeyR") hardReset();
+    }
   });
   document.addEventListener("keyup", e => keys[e.code] = false);
 
   function getAtkMult() { return 1 + player.skills.atkUp * 0.2 + player.shopBonusAtk; }
+  function getDefRate() { return Math.min(0.80, player.skills.armor * 0.10 + player.shopBonusDef); }
   function getCdMult() { return Math.max(0.3, 1 - player.skills.cdDown * 0.14); }
   function getMoveSpeed() { return player.speed + player.skills.shoes * 0.45; }
   function getMagnetRange() { return 70 + player.skills.magnet * 45; }
-  function getDangerLevel() { return 1 + Math.floor(frames / 600); } // 10秒ごとに危険度+1
+  function getDangerLevel() { return 1 + Math.floor(frames / 600); }
 
   function showLevelUp() {
     paused = true;
+    keys = {};
     const modal = document.getElementById("levelUpModal");
     const container = document.getElementById("skillChoices");
     container.innerHTML = "";
@@ -225,6 +416,7 @@
 
     if (available.length === 0) {
       player.hp = Math.min(player.maxHp, player.hp + 40);
+      saveProgress();
       paused = false;
       return;
     }
@@ -232,6 +424,7 @@
     let choices = available.sort(() => Math.random() - 0.5).slice(0, 3);
     choices.forEach(ch => {
       let btn = document.createElement("button");
+      btn.type = "button";
       btn.className = "skill-btn" + (ch.isEvo ? " evo-btn" : "");
       if (ch.isEvo) {
         btn.innerHTML = `<strong style="color:#ff6b6b;">${ch.title}</strong><br><span style="font-size:12px;">${ch.desc}</span>`;
@@ -239,6 +432,7 @@
           if (ch.key === "evo_kunai") player.evo.kunai = true;
           if (ch.key === "evo_guardian") player.evo.guardian = true;
           if (ch.key === "evo_molotov") player.evo.molotov = true;
+          saveProgress();
           modal.style.display = "none"; paused = false;
         };
       } else {
@@ -248,6 +442,7 @@
         btn.onclick = () => {
           player.skills[ch.key]++;
           if (ch.key === "hpUp") { player.maxHp += 30; player.hp += 30; }
+          saveProgress();
           modal.style.display = "none"; paused = false;
         };
       }
@@ -256,21 +451,23 @@
     modal.style.display = "block";
   }
 
-    function openShop() {
+  function openShop() {
     paused = true;
-    keys = {}; // 押しっぱなしのキーをリセット
+    keys = {};
     shopObj = null;
-    shopTimer = 1500; // 次のショップは25秒後
+    shopTimer = 1500;
     document.getElementById("shopCoinDisplay").textContent = totalCoins;
     const container = document.getElementById("shopChoices");
     container.innerHTML = "";
 
     const allShopItems = [
       { name: "特製ドッグフード (HP全回復)", cost: 20, action: () => { player.hp = player.maxHp; } },
-      { name: "金の首輪 (攻撃力 +20%UP)", cost: 40, action: () => { player.shopBonusAtk += 0.20; } },
-      { name: "ターボブーツ (移動速度UP)", cost: 35, action: () => { player.speed += 0.4; } },
-      { name: "経験値オーブ大 (EXP +50)", cost: 30, action: () => { player.exp += 50; } },
-      { name: "訓練マニュアル (即レベルアップ！)", cost: 60, action: () => {
+      { name: "【防具】ミスリルプレート (防御軽減 +8%)", cost: 45, action: () => { player.shopBonusDef += 0.08; } },
+      { name: "【武器強化】金の首輪 (攻撃力 +20%)", cost: 45, action: () => { player.shopBonusAtk += 0.20; } },
+      { name: "生命の首輪 (最大HP +50)", cost: 40, action: () => { player.maxHp += 50; player.hp += 50; } },
+      { name: "超・訓練書 (一気にレベル +10！)", cost: 90, action: () => {
+          player.lv += 10;
+          checkStageTransition();
           document.getElementById("shopModal").style.display = "none";
           showLevelUp();
           return true;
@@ -278,7 +475,6 @@
       }
     ];
 
-    // ランダムに3品並べる
     let lineup = [...allShopItems].sort(() => Math.random() - 0.5).slice(0, 3);
 
     lineup.forEach(it => {
@@ -298,14 +494,8 @@
         btn.style.opacity = "0.5";
         btn.innerHTML = `<strong>【購入済み】 ${it.name}</strong>`;
 
-        let openedOtherModal = it.action();
-        if (!openedOtherModal && player.exp >= player.nextExp) {
-          player.exp -= player.nextExp;
-          player.lv++;
-          player.nextExp = Math.floor(player.nextExp * 1.32);
-          document.getElementById("shopModal").style.display = "none";
-          showLevelUp();
-        }
+        it.action();
+        saveProgress();
       });
 
       container.appendChild(btn);
@@ -320,9 +510,9 @@
     paused = false;
   }
 
-
   function openBossChest() {
     paused = true;
+    keys = {};
     const modal = document.getElementById("chestModal");
     const resDiv = document.getElementById("chestResult");
     const closeBtn = document.getElementById("chestCloseBtn");
@@ -343,35 +533,49 @@
           if (avail.length > 0) {
             let pick = avail[Math.floor(Math.random() * avail.length)];
             player.skills[pick]++;
-            if (pick === "hpUp") { player.maxHp += 30; }
+            if (pick === "hpUp") player.maxHp += 30;
             upgraded.push(`${skillDefs[pick].name} Lv.${player.skills[pick]}`);
           }
         }
         player.hp = player.maxHp;
-        addCoins(100);
-        resDiv.innerHTML = `大当たり！強化＆HP全回復＆+100G！<br><span style="font-size:13px; color:#55efc4;">${upgraded.join(" / ")}</span>`;
+        addCoins(150);
+        resDiv.innerHTML = upgraded.length > 0
+          ? `大当たり！強化＆HP全回復＆+150G！<br><span style="font-size:13px; color:#55efc4;">${upgraded.join(" / ")}</span>`
+          : "HP全回復＆ボーナス +150G！";
         closeBtn.style.display = "block";
       }
     }, 70);
   }
 
   function closeChest() {
+    keys = {};
     document.getElementById("chestModal").style.display = "none";
     paused = false;
   }
 
+  function checkStageTransition() {
+    let curStage = getCurrentStage();
+    if (curStage > lastStageNum) {
+      lastStageNum = curStage;
+      stageBannerTimer = 180;
+      enemies = [];
+      player.hp = player.maxHp;
+      saveProgress();
+    }
+  }
   function spawnBoss() {
     bossActive = true;
     arenaBox = { x: player.x - 320, y: player.y - 210, w: 640, h: 420 };
-    let stageNum = Math.floor(nextBossSec / 60);
-    let bossHp = 240 * Math.pow(stageNum, 1.35);
+    let stageNum = getCurrentStage();
+    let bossCount = Math.floor(nextBossSec / 60);
+    let bossHp = 300 * Math.pow(bossCount, 1.3) * Math.pow(1.8, stageNum - 1);
     enemies.push({
       x: player.x, y: player.y - 150,
       r: 32, hp: bossHp, maxHp: bossHp,
       speed: 1.8 + stageNum * 0.15,
-      dmg: 1.2 + stageNum * 0.3,
-      kind: "boss", isFrenzied: false,
-      expVal: 35 * stageNum, coinVal: 60 * stageNum, animOffset: 0
+      dmg: (1.4 + bossCount * 0.3) * stageNum,
+      isBoss: true, mDef: null, isFrenzied: false,
+      expVal: 50 * stageNum, coinVal: 90 * stageNum, animOffset: 0
     });
     nextBossSec += 60;
   }
@@ -383,35 +587,33 @@
     let ex = player.x + Math.cos(angle) * dist;
     let ey = player.y + Math.sin(angle) * dist;
 
-    let sec = Math.floor(frames / 60);
+    // 現在のステージに対応する20種類のモンスターから抽選（ステージ8以降は全160種も混ざる）
+    let stage = Math.min(8, getCurrentStage());
+    let pool = monsterCatalog.filter(m => m.stage === stage);
+    if (getCurrentStage() > 8 && Math.random() < 0.4) {
+      pool = monsterCatalog;
+    }
+    let mDef = pool[Math.floor(Math.random() * pool.length)];
+
     let danger = getDangerLevel();
-    let hpScale = 1 + (danger - 1) * 0.38;
-    let spdScale = 1 + Math.min(0.85, (danger - 1) * 0.06);
-    let dmgScale = 0.45 + (danger - 1) * 0.08;
+    let hpScale = 1 + (danger - 1) * 0.25;
+    let spdScale = 1 + Math.min(0.65, (danger - 1) * 0.04);
+    let dmgScale = 1 + (danger - 1) * 0.12;
 
-    // 90秒以降から「狂暴化（赤オーラ敵）」が出現
-    let isFrenzied = (sec >= 90 && Math.random() < Math.min(0.45, (sec - 80) * 0.004));
-    if (isFrenzied) { hpScale *= 2.0; spdScale *= 1.25; dmgScale *= 1.5; }
-
-    let r = Math.random();
-    let kind = "zombie";
-    if (sec >= 60 && r < 0.22) kind = "skeleton";
-    else if (sec >= 30 && r < 0.50) kind = "bat";
-
-    let baseHp = kind === "skeleton" ? 14 : (kind === "bat" ? 2.5 : 4);
-    let baseSpd = kind === "skeleton" ? 1.35 : (kind === "bat" ? 2.45 : 1.55);
-    let radius = kind === "skeleton" ? 17 : (kind === "bat" ? 11 : 13);
+    let isFrenzied = (danger >= 6 && Math.random() < 0.22);
+    if (isFrenzied) { hpScale *= 1.7; spdScale *= 1.2; dmgScale *= 1.3; }
 
     enemies.push({
       x: ex, y: ey,
-      r: radius,
-      hp: baseHp * hpScale,
-      speed: (baseSpd + Math.random() * 0.4) * spdScale,
-      dmg: dmgScale,
-      kind: kind,
+      r: mDef.r,
+      hp: mDef.hp * hpScale,
+      speed: mDef.spd * spdScale,
+      dmg: mDef.dmg * dmgScale,
+      isBoss: false,
+      mDef: mDef,
       isFrenzied: isFrenzied,
-      expVal: (kind === "skeleton" ? 6 : 2) + Math.floor(danger / 3),
-      coinVal: (kind === "skeleton" ? 10 : 2) + Math.floor(danger / 2),
+      expVal: (4 + Math.floor(danger / 2)) * stage,
+      coinVal: (4 + Math.floor(danger / 2)) * stage,
       animOffset: Math.floor(Math.random() * 20)
     });
   }
@@ -438,7 +640,7 @@
               dx: Math.cos(a) * (player.evo.kunai ? 11.5 : 8),
               dy: Math.sin(a) * (player.evo.kunai ? 11.5 : 8),
               angle: a,
-              dmg: (player.evo.kunai ? 7 : 3 + player.skills.kunai) * atkMult,
+              dmg: (player.evo.kunai ? 8 : 3 + player.skills.kunai) * atkMult,
               pierce: player.evo.kunai ? 3 : 1,
               isEvo: player.evo.kunai,
               life: 75
@@ -522,6 +724,9 @@
     if (!gameOver && !paused) {
       frames++;
       let sec = Math.floor(frames / 60);
+      if (stageBannerTimer > 0) stageBannerTimer--;
+
+      if (frames % 600 === 0) saveProgress();
 
       if (!bossActive && sec >= nextBossSec) {
         spawnBoss();
@@ -625,6 +830,7 @@
 
       let gCount = player.evo.guardian ? 6 : player.skills.guardian;
       let gDmg = (player.evo.guardian ? 3.5 : 1.2 + gCount * 0.5) * getAtkMult();
+      let defRate = getDefRate();
 
       for (let j = enemies.length - 1; j >= 0; j--) {
         let en = enemies[j];
@@ -632,7 +838,7 @@
         en.x += Math.cos(a) * en.speed;
         en.y += Math.sin(a) * en.speed;
 
-        if (en.kind !== "boss" && Math.hypot(en.x - player.x, en.y - player.y) > 750) {
+        if (!en.isBoss && Math.hypot(en.x - player.x, en.y - player.y) > 750) {
           enemies.splice(j, 1); continue;
         }
 
@@ -642,16 +848,20 @@
           let gy = player.y + Math.sin(ga) * 66;
           if (Math.hypot(gx - en.x, gy - en.y) < en.r + 12) {
             en.hp -= gDmg;
-            if (en.kind !== "boss") { en.x -= Math.cos(a) * 14; en.y -= Math.sin(a) * 14; }
+            if (!en.isBoss) { en.x -= Math.cos(a) * 14; en.y -= Math.sin(a) * 14; }
           }
         }
 
         if (en.hp <= 0) {
           gems.push({ x: en.x, y: en.y, val: en.expVal });
-          if (Math.random() < 0.45 || en.kind === "boss") {
+          if (Math.random() < 0.45 || en.isBoss) {
             coins.push({ x: en.x + 8, y: en.y + 8, val: en.coinVal });
           }
-          if (en.kind === "boss") {
+          if (en.mDef && !discoveredIds.includes(en.mDef.id)) {
+            discoveredIds.push(en.mDef.id);
+            document.getElementById("dexCount").textContent = discoveredIds.length;
+          }
+          if (en.isBoss) {
             bossActive = false; arenaBox = null;
             pickups.push({ x: en.x, y: en.y, type: "chest" });
           }
@@ -661,16 +871,21 @@
         }
 
         if (Math.hypot(player.x - en.x, player.y - en.y) < player.r + en.r) {
-          player.hp -= en.dmg;
-          if (player.hp <= 0) { player.hp = 0; gameOver = true; }
+          let actualDmg = en.dmg * (1 - defRate);
+          player.hp -= actualDmg;
+          if (player.hp <= 0) {
+            player.hp = 0;
+            gameOver = true;
+            saveProgress();
+          }
         }
       }
       for (let i = pickups.length - 1; i >= 0; i--) {
         let pk = pickups[i];
         if (Math.hypot(player.x - pk.x, player.y - pk.y) < player.r + 16) {
-          if (pk.type === "meat") player.hp = Math.min(player.maxHp, player.hp + 45);
+          if (pk.type === "meat") player.hp = Math.min(player.maxHp, player.hp + 50);
           if (pk.type === "magnet") { gems.forEach(g => g.magnetized = true); coins.forEach(c => c.magnetized = true); }
-          if (pk.type === "bomb") enemies.forEach(en => { if (en.kind !== "boss") en.hp = 0; });
+          if (pk.type === "bomb") enemies.forEach(en => { if (!en.isBoss) en.hp = 0; });
           if (pk.type === "chest") openBossChest();
           pickups.splice(i, 1);
         }
@@ -700,7 +915,8 @@
           if (player.exp >= player.nextExp) {
             player.exp -= player.nextExp;
             player.lv++;
-            player.nextExp = Math.floor(player.nextExp * 1.32);
+            player.nextExp = Math.floor(player.nextExp * 1.25);
+            checkStageTransition();
             showLevelUp();
           }
         }
@@ -709,9 +925,21 @@
 
     const camX = player.x - canvas.width / 2;
     const camY = player.y - canvas.height / 2;
+    const curStage = getCurrentStage();
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+    const stagePalettes = [
+      ["#1e272e", "#242f38"], // 1: 草原
+      ["#3d311c", "#4a3b22"], // 2: 砂漠
+      ["#1c323d", "#233f4d"], // 3: 氷雪
+      ["#3d1c1c", "#4d2323"], // 4: 溶岩
+      ["#16263d", "#1d3252"], // 5: 深海
+      ["#2c163d", "#3a1d52"], // 6: 魔界
+      ["#222629", "#2c3136"], // 7: 未来都市
+      ["#141129", "#1e193d"]  // 8: 宇宙次元
+    ];
+    const tileColors = stagePalettes[(curStage - 1) % stagePalettes.length];
     const tileSize = 60;
     const startCol = Math.floor(camX / tileSize) - 1;
     const endCol = startCol + Math.ceil(canvas.width / tileSize) + 2;
@@ -720,7 +948,7 @@
 
     for (let r = startRow; r <= endRow; r++) {
       for (let c = startCol; c <= endCol; c++) {
-        ctx.fillStyle = (Math.abs(r + c) % 2 === 0) ? "#1e272e" : "#242f38";
+        ctx.fillStyle = (Math.abs(r + c) % 2 === 0) ? tileColors[0] : tileColors[1];
         ctx.fillRect(c * tileSize - camX, r * tileSize - camY, tileSize, tileSize);
       }
     }
@@ -742,12 +970,12 @@
       ctx.beginPath(); ctx.arc(fp.x - camX, fp.y - camY, fp.r, 0, Math.PI * 2); ctx.fill();
     });
 
-    crates.forEach(c => drawPixelArt(sprites.crate, c.x - camX, c.y - camY, 2.5));
-    pickups.forEach(pk => drawPixelArt(sprites[pk.type], pk.x - camX, pk.y - camY, 2.8));
+    crates.forEach(c => drawStaticPixelArt(staticSprites.crate, c.x - camX, c.y - camY, 2.5));
+    pickups.forEach(pk => drawStaticPixelArt(staticSprites[pk.type], pk.x - camX, pk.y - camY, 2.8));
 
     if (shopObj) {
       let sx = shopObj.x - camX, sy = shopObj.y - camY;
-      drawPixelArt(sprites.shop, sx, sy, 3.6);
+      drawStaticPixelArt(staticSprites.shop, sx, sy, 3.6);
       ctx.fillStyle = "#feca57"; ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
       ctx.fillText("SHOP", sx, sy - 24);
       ctx.textAlign = "start";
@@ -770,21 +998,16 @@
       let animStep = Math.floor((frames + en.animOffset) / 10) % 2;
 
       if (en.isFrenzied) {
-        ctx.strokeStyle = "#ff4757";
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ff4757"; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(sx, sy, en.r + 5, 0, Math.PI * 2); ctx.stroke();
       }
 
-      if (en.kind === "boss") {
-        drawPixelArt(animStep === 0 ? sprites.boss1 : sprites.boss2, sx, sy, 5.5, flip);
+      if (en.isBoss) {
+        drawStaticPixelArt(animStep === 0 ? staticSprites.boss1 : staticSprites.boss2, sx, sy, 5.5, flip);
         ctx.fillStyle = "#222"; ctx.fillRect(sx - 32, sy - en.r - 14, 64, 7);
         ctx.fillStyle = "#ff4757"; ctx.fillRect(sx - 32, sy - en.r - 14, 64 * (en.hp / en.maxHp), 7);
-      } else if (en.kind === "skeleton") {
-        drawPixelArt(animStep === 0 ? sprites.skeleton1 : sprites.skeleton2, sx, sy, 3.2, flip);
-      } else if (en.kind === "bat") {
-        drawPixelArt(animStep === 0 ? sprites.bat1 : sprites.bat2, sx, sy, 2.4, flip);
-      } else {
-        drawPixelArt(animStep === 0 ? sprites.zombie1 : sprites.zombie2, sx, sy, 2.6, flip);
+      } else if (en.mDef) {
+        drawMonsterSprite(en.mDef, sx, sy, animStep, flip);
       }
     });
 
@@ -818,11 +1041,17 @@
       ctx.beginPath(); ctx.moveTo(lt.x - camX, 0); ctx.lineTo(lt.x - camX, lt.y - camY); ctx.stroke();
     });
 
-    let dogFrame = (player.moving && Math.floor(frames / 8) % 2 === 1) ? sprites.dog2 : sprites.dog1;
-    drawPixelArt(dogFrame, canvas.width / 2, canvas.height / 2, 2.8, player.facingLeft);
+    if (getDefRate() > 0) {
+      ctx.strokeStyle = "rgba(112, 161, 255, 0.65)";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(canvas.width / 2, canvas.height / 2, 22, 0, Math.PI * 2); ctx.stroke();
+    }
 
-    ctx.fillStyle = "#ee5253"; ctx.fillRect(canvas.width / 2 - 18, canvas.height / 2 + 20, 36, 5);
-    ctx.fillStyle = "#1dd1a1"; ctx.fillRect(canvas.width / 2 - 18, canvas.height / 2 + 20, 36 * (player.hp / player.maxHp), 5);
+    let dogFrame = (player.moving && Math.floor(frames / 8) % 2 === 1) ? staticSprites.dog2 : staticSprites.dog1;
+    drawStaticPixelArt(dogFrame, canvas.width / 2, canvas.height / 2, 2.8, player.facingLeft);
+
+    ctx.fillStyle = "#ee5253"; ctx.fillRect(canvas.width / 2 - 18, canvas.height / 2 + 22, 36, 5);
+    ctx.fillStyle = "#1dd1a1"; ctx.fillRect(canvas.width / 2 - 18, canvas.height / 2 + 22, 36 * (player.hp / player.maxHp), 5);
 
     if (shopObj) {
       let distToShop = Math.floor(Math.hypot(shopObj.x - player.x, shopObj.y - player.y) / 10);
@@ -837,30 +1066,47 @@
     ctx.fillStyle = "#222"; ctx.fillRect(0, 0, canvas.width, 12);
     ctx.fillStyle = "#2e86de"; ctx.fillRect(0, 0, canvas.width * (player.exp / player.nextExp), 12);
 
-    ctx.fillStyle = "#fff"; ctx.font = "bold 15px sans-serif";
-    let sec = Math.floor(frames / 60);
-    let minStr = String(Math.floor(sec / 60)).padStart(2, "0");
-    let secStr = String(sec % 60).padStart(2, "0");
-    ctx.fillText(`LV.${player.lv}　撃破: ${killCount}　時間: ${minStr}:${secStr}　所持金: ${totalCoins} G`, 14, 32);
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(0, 12, canvas.width, 42);
 
+    ctx.font = "bold 14px sans-serif";
+    ctx.fillStyle = "#feca57";
+    ctx.fillText(`STAGE ${curStage}  |  LV.${player.lv}  |  撃破: ${killCount}  |  所持金: ${totalCoins} G`, 14, 30);
+
+    let atkPct = Math.round(getAtkMult() * 100);
+    let defPct = Math.round(getDefRate() * 100);
+    ctx.fillStyle = "#55efc4";
+    ctx.fillText(`HP: ${Math.ceil(player.hp)} / ${player.maxHp}`, 14, 48);
     ctx.fillStyle = "#ff7675";
-    ctx.fillText(`危険度: DANGER LV.${getDangerLevel()}`, canvas.width - 190, 32);
+    ctx.fillText(`ATK(攻撃力): ${atkPct}%`, 190, 48);
+    ctx.fillStyle = "#74b9ff";
+    ctx.fillText(`DEF(防具軽減): ${defPct}%`, 360, 48);
+
+    if (stageBannerTimer > 0) {
+      ctx.fillStyle = "rgba(0,0,0,0.6)";
+      ctx.fillRect(180, 110, canvas.width - 360, 55);
+      ctx.font = "bold 26px sans-serif"; ctx.fillStyle = "#feca57"; ctx.textAlign = "center";
+      ctx.fillText(`★ STAGE ${curStage} 突入！ ★`, canvas.width / 2, 146);
+      ctx.textAlign = "start";
+    }
 
     if (gameOver) {
-      ctx.fillStyle = "rgba(0,0,0,0.78)"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "rgba(0,0,0,0.8)"; ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.font = "bold 44px sans-serif"; ctx.fillStyle = "#ff6b6b"; ctx.textAlign = "center";
-      ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2 - 20);
+      ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2 - 30);
       ctx.font = "20px sans-serif"; ctx.fillStyle = "#feca57";
-      ctx.fillText(`生存時間 ${minStr}:${secStr} ／ 撃破数 ${killCount}体 ／ 所持金 ${totalCoins}G`, canvas.width / 2, canvas.height / 2 + 22);
-      ctx.font = "15px sans-serif"; ctx.fillStyle = "#fff";
-      ctx.fillText("Spaceキー で再挑戦", canvas.width / 2, canvas.height / 2 + 60);
+      ctx.fillText(`STAGE ${curStage} / LV.${player.lv} / 図鑑 ${discoveredIds.length}/160種 / 所持金 ${totalCoins}G`, canvas.width / 2, canvas.height / 2 + 12);
+      ctx.font = "16px sans-serif"; ctx.fillStyle = "#55efc4";
+      ctx.fillText("Spaceキー：現在のLV・装備のまま復活して続ける", canvas.width / 2, canvas.height / 2 + 52);
+      ctx.font = "13px sans-serif"; ctx.fillStyle = "#b2bec3";
+      ctx.fillText("Rキー：データを初期化してLV.1からやり直す", canvas.width / 2, canvas.height / 2 + 80);
       ctx.textAlign = "start";
     }
 
     requestAnimationFrame(update);
   }
 
-  resetGame();
+  initGame(true);
   update();
 </script>
 </body>
